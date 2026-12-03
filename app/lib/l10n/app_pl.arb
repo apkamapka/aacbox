@@ -1,0 +1,204 @@
+{
+  "@@locale": "pl",
+  "addCard": "Dodaj kartę",
+  "appTitle": "aacbox",
+  "bluetoothOff": "Bluetooth jest wyłączony. Włącz go w telefonie.",
+  "bluetoothPermission": "Aplikacja potrzebuje zgody na Bluetooth (na Androidzie: „Urządzenia w pobliżu”). Zezwól w ustawieniach telefonu i spróbuj ponownie.",
+  "bluetoothUnsupported": "Ten telefon nie obsługuje Bluetooth LE.",
+  "boxDisconnected": "Pudełko rozłączone",
+  "boxInfo": "{boxId} · program {firmware} · wolne {freeMb} MB",
+  "@boxInfo": {
+    "placeholders": {
+      "boxId": {
+        "type": "String"
+      },
+      "firmware": {
+        "type": "String"
+      },
+      "freeMb": {
+        "type": "String"
+      }
+    }
+  },
+  "boxName": "Nazwa pudełka",
+  "boxNameHint": "np. Pudełko Zosi",
+  "boxSection": "Pudełko",
+  "cancel": "Anuluj",
+  "cardLabel": "Podpis na karcie",
+  "cardLabelHint": "np. Pić",
+  "cardNumber": "Karta nr {number}",
+  "@cardNumber": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "cardWithoutNumber": "Karta bez numeru",
+  "cardsToPrint": "Karty",
+  "catActivities": "Czynności",
+  "catAll": "Wszystkie",
+  "catBody": "Ciało",
+  "catEmotions": "Emocje",
+  "catNeeds": "Potrzeby",
+  "catPeople": "Osoby",
+  "catTalk": "Rozmowa",
+  "catThings": "Przedmioty",
+  "catWeather": "Pogoda",
+  "chooseAnotherBox": "Wybierz inne pudełko",
+  "close": "Zamknij",
+  "connect": "Połącz",
+  "connectTitle": "Połącz z pudełkiem",
+  "connectToSave": "Połącz z pudełkiem, żeby zapisać zmiany.",
+  "connecting": "Łączę z pudełkiem…",
+  "defaultVoice": "Domyślny",
+  "delete": "Usuń",
+  "deleteCard": "Usuń kartę",
+  "deleteCardBody": "Pudełko zapomni tę kartę i jej dźwięk. Sama karta zachowa numer, więc później ustawisz ją od nowa.",
+  "deleteCardTitle": "Usunąć kartę?",
+  "editCard": "Karta",
+  "errAuth": "Pudełko nie zna tego telefonu. Połącz się ponownie.",
+  "errBluetooth": "Problem z Bluetooth. Podejdź bliżej pudełka i spróbuj ponownie.",
+  "errDisconnected": "Połączenie z pudełkiem zostało przerwane.",
+  "errFull": "W pudełku skończyło się miejsce. Usuń niepotrzebne karty.",
+  "errGeneric": "Coś poszło nie tak ({code}).",
+  "@errGeneric": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "errNoAudio": "Ta karta nie ma jeszcze dźwięku.",
+  "errNoCard": "Pudełko nie zna tej karty.",
+  "errPairingClosed": "Minęły 2 minuty od włączenia pudełka. Odłącz i podłącz zasilanie, potem połącz ponownie.",
+  "errStorage": "Pudełko nie zapisało danych. Spróbuj ponownie.",
+  "errTagType": "Na tej karcie nie da się zapisać numeru. Użyj naklejki NTAG (213, 215 albo 216).",
+  "errTimeout": "Pudełko nie odpowiada. Podejdź bliżej i spróbuj ponownie.",
+  "errTooBig": "Plik jest za duży dla pudełka.",
+  "errTransfer": "Przesyłanie się nie udało. Spróbuj ponownie.",
+  "errWriteTag": "Nie udało się zapisać numeru na karcie. Przytrzymaj kartę dłużej na pudełku.",
+  "forgetPhonesBody": "Inne telefony połączone wcześniej z pudełkiem nie będą mogły zmieniać kart. Ten telefon zostaje.",
+  "forgetPhonesConfirm": "Odłącz",
+  "forgetPhonesDone": "Inne telefony odłączone.",
+  "forgetPhonesHint": "Zostanie tylko ten telefon",
+  "forgetPhonesTitle": "Odłącz inne telefony",
+  "foundBoxes": "Pudełka w pobliżu",
+  "fromGallery": "Galeria",
+  "fromLibrary": "Symbole",
+  "learnHint": "Pusta karta dostanie kolejny numer. Karta z numerem otworzy swoje ustawienia.",
+  "learnReplaceHint": "Przyłożona karta dostanie numer {number} i zastąpi zgubioną.",
+  "@learnReplaceHint": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "learnTimeout": "Pudełko nie wykryło karty. Połóż ją na środku pudełka i spróbuj ponownie.",
+  "learnTitle": "Przyłóż kartę do pudełka",
+  "listen": "Posłuchaj",
+  "micPermission": "Aplikacja potrzebuje zgody na mikrofon.",
+  "newCard": "Nowa karta",
+  "noBoxesYet": "Jeszcze nic nie widzę. Sprawdź, czy pudełko ma zasilanie.",
+  "noCardsBody": "Stuknij „Dodaj kartę” i przyłóż kartę do pudełka.",
+  "noCardsTitle": "Brak kart",
+  "noSoundYet": "Karta nie ma jeszcze dźwięku",
+  "noVoices": "Brak dodatkowych głosów w tym języku. Dodasz je w ustawieniach telefonu (zamiana tekstu na mowę).",
+  "notConnected": "Brak połączenia z pudełkiem.",
+  "notPairedBody": "Nowy telefon można dodać tylko przez 2 minuty od włączenia pudełka. Odłącz zasilanie pudełka, podłącz je ponownie i stuknij „Połącz”.",
+  "notPairedTitle": "To pudełko nie zna tego telefonu",
+  "pdfSaved": "PDF zapisany.",
+  "photoFailed": "Nie udało się wczytać zdjęcia.",
+  "picture": "Obrazek",
+  "playOnBox": "Odtwórz na pudełku",
+  "preparingPdf": "Przygotowuję PDF…",
+  "preparingVoice": "Przygotowuję głos…",
+  "printHint": "Wydrukuj na papierze samoprzylepnym, wytnij i naklej na karty.",
+  "printNumbers": "Numer karty w rogu naklejki",
+  "printStickers": "Drukuj naklejki",
+  "readerMissing": "Pudełko nie widzi czytnika NFC. Sprawdź przewody i przełączniki SPI na czytniku.",
+  "reconnect": "Połącz ponownie",
+  "recordFirst": "Najpierw nagraj komunikat.",
+  "recording": "Nagranie",
+  "recordingFailed": "Nagrywanie się nie udało.",
+  "recordingNow": "Nagrywam… {seconds} s (maks. {max} s)",
+  "@recordingNow": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "recordingOnBox": "Nagranie jest w pudełku. Możesz nagrać nowe.",
+  "recordingReady": "Nowe nagranie: {seconds} s",
+  "@recordingReady": {
+    "placeholders": {
+      "seconds": {
+        "type": "String"
+      }
+    }
+  },
+  "recordingSilent": "Nic nie słychać. Mów bliżej telefonu i nagraj ponownie.",
+  "removePicture": "Usuń obrazek",
+  "repeatEvery": "co {seconds} s",
+  "@repeatEvery": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "repeatNever": "nie",
+  "repeatTitle": "Powtarzaj, gdy karta leży na pudełku",
+  "replaceCard": "Nowa karta z tym numerem",
+  "replacementDone": "Gotowe. Nowa karta ma numer {number}.",
+  "@replacementDone": {
+    "placeholders": {
+      "number": {
+        "type": "int"
+      }
+    }
+  },
+  "save": "Zapisz",
+  "savePdf": "Zapisz PDF",
+  "saveToBox": "Zapisz w pudełku",
+  "saved": "Zapisano w pudełku.",
+  "scanFailed": "Nie udało się rozpocząć wyszukiwania. Spróbuj ponownie.",
+  "searchAgain": "Szukaj ponownie",
+  "searchSymbols": "Szukaj obrazka",
+  "searchingHint": "Podłącz zasilanie pudełka i trzymaj telefon blisko.",
+  "searchingTitle": "Szukam pudełka…",
+  "sendingToBox": "Wysyłam do pudełka…",
+  "settings": "Ustawienia",
+  "sizeCm": "{cm} cm",
+  "@sizeCm": {
+    "placeholders": {
+      "cm": {
+        "type": "String"
+      }
+    }
+  },
+  "speechLanguage": "Język mowy",
+  "speechText": "Co ma powiedzieć",
+  "speechTextHint": "np. Chcę pić",
+  "stickerSize": "Rozmiar naklejki",
+  "symbolLibrary": "Biblioteka symboli",
+  "synthesizer": "Syntezator",
+  "takePhoto": "Aparat",
+  "tapToRecord": "Stuknij i powiedz komunikat (do 15 s).",
+  "tryAgain": "Spróbuj ponownie",
+  "typeTextFirst": "Wpisz, co ma powiedzieć pudełko.",
+  "untitledCard": "Bez nazwy",
+  "voice": "Głos",
+  "voiceFailed": "Syntezator nie przygotował głosu. Sprawdź głos w ustawieniach albo nagraj komunikat.",
+  "voiceNote": "Dotyczy kart zapisanych od teraz.",
+  "voicePitch": "Wysokość",
+  "voiceRate": "Tempo",
+  "voiceSection": "Głos syntezatora (w tym telefonie)",
+  "volume": "Głośność",
+  "whatBoxSays": "Co mówi pudełko"
+}
