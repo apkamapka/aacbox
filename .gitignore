@@ -1,0 +1,7 @@
+# PlatformIO
+firmware/.pio/
+firmware/.vscode/
+
+# System
+.DS_Store
+Thumbs.db
