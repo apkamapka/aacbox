@@ -1,0 +1,63 @@
+name: aacbox
+description: aacbox – ustawianie kart pudełka AAC z czytnikiem NFC (Android i iOS).
+publish_to: 'none'
+version: 1.0.0+1
+
+environment:
+  sdk: '>=3.9.0 <4.0.0'
+  flutter: '>=3.35.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+  flutter_localizations:
+    sdk: flutter
+  intl: any  # wersję wybiera flutter_localizations
+
+  # Stan
+  flutter_riverpod: ^2.6.1
+
+  # Bluetooth LE (licencja BSD, Android + iOS)
+  universal_ble: ^3.4.0
+
+  # Mowa i dźwięk
+  flutter_tts: ^4.2.3
+  record: ^5.2.1
+  audioplayers: ^6.5.1
+
+  # Pliki, obrazki, ustawienia
+  path_provider: ^2.1.5
+  shared_preferences: ^2.5.3
+  image_picker: ^1.2.0
+  image: ^4.5.4
+  file_picker: ^8.3.7
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^5.0.0
+
+# Tak jak w godoMyAAC: starsza wersja interfejsu record (bez startStream)
+dependency_overrides:
+  record_platform_interface: 1.2.0
+
+flutter:
+  uses-material-design: true
+  generate: true
+
+  assets:
+    - assets/symbols/
+    - assets/fonts/OFL.txt
+
+  fonts:
+    - family: Nunito
+      fonts:
+        - asset: assets/fonts/Nunito-Regular.ttf
+        - asset: assets/fonts/Nunito-SemiBold.ttf
+          weight: 600
+        - asset: assets/fonts/Nunito-Bold.ttf
+          weight: 700
+        - asset: assets/fonts/Nunito-ExtraBold.ttf
+          weight: 800
+        - asset: assets/fonts/Nunito-Black.ttf
+          weight: 900
