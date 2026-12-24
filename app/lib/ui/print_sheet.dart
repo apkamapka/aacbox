@@ -2,9 +2,10 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../box/protocol.dart';
+import '../core/theme/app_colors.dart';
 import '../images/card_images.dart';
 import '../print/sticker_pdf.dart';
-import '../symbols/symbol_catalog.dart';
+import 'close_route.dart';
 import 'l10n.dart';
 import 'widgets/app_sheet.dart';
 
@@ -56,7 +57,6 @@ class _PrintOptionsState extends State<_PrintOptions> {
           label: _title(card),
           number: card.numberLabel,
           filePath: photo,
-          assetPath: SymbolCatalog.byKey(card.symbol)?.asset,
         ));
       }
       final bytes = await buildStickerPdf(stickers, sizeMm: _sizeMm, showNumbers: _numbers);
@@ -68,7 +68,7 @@ class _PrintOptionsState extends State<_PrintOptions> {
         bytes: bytes,
       );
       if (!mounted) return;
-      Navigator.pop(context);
+      closeRoute(context);
       if (saved != null) showToast(context, l10n.pdfSaved);
     } catch (e) {
       if (!mounted) return;

@@ -9,6 +9,8 @@ enum class Mode : uint8_t {
   Pairing,    // niebieskie mruganie: można dodać nowy telefon
   Connected,  // słaby niebieski: telefon połączony
   Learning,   // żółte mruganie: czekam na kartę
+  Calling,    // pomarańczowe mruganie: powiadomienie wysłane, czekam na „Idę”
+  Coming,     // zielony: opiekun kliknął „Idę”
   Error,      // czerwone mruganie: brak czytnika NFC albo pamięci
 };
 

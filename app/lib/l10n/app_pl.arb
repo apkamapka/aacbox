@@ -23,7 +23,23 @@
   "boxName": "Nazwa pudełka",
   "boxNameHint": "np. Pudełko Zosi",
   "boxSection": "Pudełko",
+  "boxWifi": "Wi-Fi pudełka",
+  "callEnded": "Karta zdjęta",
+  "callNow": "Karta leży na pudełku",
+  "callTest": "Próba powiadomień",
+  "callTestBody": "Powiadomienia działają.",
+  "callWaiting": "Karta leży od {time}",
+  "@callWaiting": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "cancel": "Anuluj",
+  "cancelSending": "Przerwij",
+  "cancelSendingBody": "Karta w pudełku zostanie bez zmian.",
+  "cancelSendingTitle": "Przerwać zapisywanie?",
   "cardLabel": "Podpis na karcie",
   "cardLabelHint": "np. Pić",
   "cardNumber": "Karta nr {number}",
@@ -36,16 +52,14 @@
   },
   "cardWithoutNumber": "Karta bez numeru",
   "cardsToPrint": "Karty",
-  "catActivities": "Czynności",
-  "catAll": "Wszystkie",
-  "catBody": "Ciało",
-  "catEmotions": "Emocje",
-  "catNeeds": "Potrzeby",
-  "catPeople": "Osoby",
-  "catTalk": "Rozmowa",
-  "catThings": "Przedmioty",
-  "catWeather": "Pogoda",
+  "changeFile": "Zmień plik",
+  "channelCalls": "Wezwania",
+  "channelCallsHint": "Dziecko położyło kartę na pudełku",
+  "channelInfo": "Kto idzie",
+  "channelInfoHint": "Ktoś inny już zareagował",
   "chooseAnotherBox": "Wybierz inne pudełko",
+  "chooseFile": "Wybierz plik",
+  "chooseFileFirst": "Najpierw wybierz plik.",
   "close": "Zamknij",
   "connect": "Połącz",
   "connectTitle": "Połącz z pudełkiem",
@@ -56,10 +70,27 @@
   "deleteCard": "Usuń kartę",
   "deleteCardBody": "Pudełko zapomni tę kartę i jej dźwięk. Sama karta zachowa numer, więc później ustawisz ją od nowa.",
   "deleteCardTitle": "Usunąć kartę?",
+  "durationMinutes": "{count} min",
+  "@durationMinutes": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
+  "durationSeconds": "{count} s",
+  "@durationSeconds": {
+    "placeholders": {
+      "count": {
+        "type": "int"
+      }
+    }
+  },
   "editCard": "Karta",
   "errAuth": "Pudełko nie zna tego telefonu. Połącz się ponownie.",
   "errBluetooth": "Problem z Bluetooth. Podejdź bliżej pudełka i spróbuj ponownie.",
   "errDisconnected": "Połączenie z pudełkiem zostało przerwane.",
+  "errFormat": "Pudełko nie rozumie tego dźwięku. Wgraj nowszy program pudełka.",
   "errFull": "W pudełku skończyło się miejsce. Usuń niepotrzebne karty.",
   "errGeneric": "Coś poszło nie tak ({code}).",
   "@errGeneric": {
@@ -69,23 +100,74 @@
       }
     }
   },
+  "errKey": "Nie udało się bezpiecznie przekazać danych. Połącz się z pudełkiem ponownie.",
   "errNoAudio": "Ta karta nie ma jeszcze dźwięku.",
   "errNoCard": "Pudełko nie zna tej karty.",
+  "errNoRoom": "Za mało miejsca w pudełku: zmieści się jeszcze ok. {time} dźwięku. Skróć fragment albo usuń inną kartę.",
+  "@errNoRoom": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "errOffline": "Serwer powiadomień nie odpowiada. Sprawdź internet w telefonie.",
   "errPairingClosed": "Minęły 2 minuty od włączenia pudełka. Odłącz i podłącz zasilanie, potem połącz ponownie.",
+  "errServer": "Serwer powiadomień zgłosił błąd ({code}).",
+  "@errServer": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  },
+  "errServerNoFirebase": "Serwer nie ma jeszcze klucza Firebase (README, punkt 5).",
+  "errServerNotSet": "Serwer powiadomień nie jest jeszcze ustawiony (README, punkt 5).",
   "errStorage": "Pudełko nie zapisało danych. Spróbuj ponownie.",
   "errTagType": "Na tej karcie nie da się zapisać numeru. Użyj naklejki NTAG (213, 215 albo 216).",
   "errTimeout": "Pudełko nie odpowiada. Podejdź bliżej i spróbuj ponownie.",
   "errTooBig": "Plik jest za duży dla pudełka.",
   "errTransfer": "Przesyłanie się nie udało. Spróbuj ponownie.",
   "errWriteTag": "Nie udało się zapisać numeru na karcie. Przytrzymaj kartę dłużej na pudełku.",
-  "forgetPhonesBody": "Inne telefony połączone wcześniej z pudełkiem nie będą mogły zmieniać kart. Ten telefon zostaje.",
+  "fileHint": "MP3, M4A, WAV i inne, do 10 minut.",
+  "fileOnBox": "W pudełku: {name} ({time})",
+  "@fileOnBox": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "fileRange": "Od {start} do {end}, razem {length}",
+  "@fileRange": {
+    "placeholders": {
+      "start": {
+        "type": "String"
+      },
+      "end": {
+        "type": "String"
+      },
+      "length": {
+        "type": "String"
+      }
+    }
+  },
+  "fileSilent": "W tym fragmencie nic nie słychać.",
+  "fileTooLong": "Plik jest dłuższy niż 10 minut. Suwakiem wybierz fragment.",
+  "fileUnreadable": "Nie umiem odczytać tego pliku. Wybierz inny, np. MP3.",
+  "forgetPhonesBody": "Inne telefony nie będą już mogły zmieniać kart ani dostawać powiadomień. Ten telefon zostaje.",
   "forgetPhonesConfirm": "Odłącz",
   "forgetPhonesDone": "Inne telefony odłączone.",
   "forgetPhonesHint": "Zostanie tylko ten telefon",
   "forgetPhonesTitle": "Odłącz inne telefony",
   "foundBoxes": "Pudełka w pobliżu",
+  "fromFile": "Plik",
   "fromGallery": "Galeria",
-  "fromLibrary": "Symbole",
+  "keepPhoneClose": "Zostaw telefon blisko pudełka i nie zamykaj aplikacji.",
+  "keepSending": "Zapisuj dalej",
   "learnHint": "Pusta karta dostanie kolejny numer. Karta z numerem otworzy swoje ustawienia.",
   "learnReplaceHint": "Przyłożona karta dostanie numer {number} i zastąpi zgubioną.",
   "@learnReplaceHint": {
@@ -98,8 +180,10 @@
   "learnTimeout": "Pudełko nie wykryło karty. Połóż ją na środku pudełka i spróbuj ponownie.",
   "learnTitle": "Przyłóż kartę do pudełka",
   "listen": "Posłuchaj",
+  "longSoundNote": "Dźwięk dłuższy niż 15 s gra raz i milknie, gdy zdejmiesz kartę.",
   "micPermission": "Aplikacja potrzebuje zgody na mikrofon.",
   "newCard": "Nowa karta",
+  "next": "Dalej",
   "noBoxesYet": "Jeszcze nic nie widzę. Sprawdź, czy pudełko ma zasilanie.",
   "noCardsBody": "Stuknij „Dodaj kartę” i przyłóż kartę do pudełka.",
   "noCardsTitle": "Brak kart",
@@ -108,41 +192,69 @@
   "notConnected": "Brak połączenia z pudełkiem.",
   "notPairedBody": "Nowy telefon można dodać tylko przez 2 minuty od włączenia pudełka. Odłącz zasilanie pudełka, podłącz je ponownie i stuknij „Połącz”.",
   "notPairedTitle": "To pudełko nie zna tego telefonu",
+  "notifications": "Powiadomienia",
+  "notificationsHint": "Telefon da znać, gdy karta leży na pudełku",
+  "notificationsOn": "Włączone na tym telefonie",
+  "notifyCaregiver": "Powiadom opiekuna",
+  "notifyCaregiverHint": "Położenie tej karty wyśle powiadomienie na telefony.",
+  "notifyNotReady": "Żeby działało, włącz powiadomienia. Stuknij tutaj.",
+  "oldFirmware": "Pudełko ma starszy program ({version}). Wgraj nowy, żeby dodawać pliki, długie nagrania i powiadomienia.",
+  "@oldFirmware": {
+    "placeholders": {
+      "version": {
+        "type": "String"
+      }
+    }
+  },
+  "onMyWay": "Idę",
   "pdfSaved": "PDF zapisany.",
   "photoFailed": "Nie udało się wczytać zdjęcia.",
   "picture": "Obrazek",
   "playOnBox": "Odtwórz na pudełku",
   "preparingPdf": "Przygotowuję PDF…",
+  "preparingSound": "Przygotowuję dźwięk…",
   "preparingVoice": "Przygotowuję głos…",
   "printHint": "Wydrukuj na papierze samoprzylepnym, wytnij i naklej na karty.",
   "printNumbers": "Numer karty w rogu naklejki",
   "printStickers": "Drukuj naklejki",
+  "pushDenied": "Zezwól aplikacji na powiadomienia w ustawieniach telefonu.",
+  "pushNotConfigured": "Ta wersja aplikacji nie ma jeszcze plików z Firebase (README, punkt 5).",
+  "pushUnavailable": "Telefon nie dostał adresu do powiadomień. Sprawdź internet i spróbuj ponownie.",
   "readerMissing": "Pudełko nie widzi czytnika NFC. Sprawdź przewody i przełączniki SPI na czytniku.",
+  "receiveNotifications": "Powiadamiaj mnie",
+  "receiveNotificationsHint": "Włącz to na każdym telefonie, który ma dostawać powiadomienia.",
   "reconnect": "Połącz ponownie",
   "recordFirst": "Najpierw nagraj komunikat.",
   "recording": "Nagranie",
   "recordingFailed": "Nagrywanie się nie udało.",
-  "recordingNow": "Nagrywam… {seconds} s (maks. {max} s)",
+  "recordingNow": "Nagrywam… {time}",
   "@recordingNow": {
     "placeholders": {
-      "seconds": {
+      "time": {
         "type": "String"
-      },
-      "max": {
-        "type": "int"
       }
     }
   },
-  "recordingOnBox": "Nagranie jest w pudełku. Możesz nagrać nowe.",
-  "recordingReady": "Nowe nagranie: {seconds} s",
+  "recordingOnBox": "Nagranie jest w pudełku ({time}). Możesz nagrać nowe.",
+  "@recordingOnBox": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "recordingReady": "Nowe nagranie: {time}",
   "@recordingReady": {
     "placeholders": {
-      "seconds": {
+      "time": {
         "type": "String"
       }
     }
   },
   "recordingSilent": "Nic nie słychać. Mów bliżej telefonu i nagraj ponownie.",
+  "remindAfterAck": "Po kliknięciu „Idę” przypomnij po",
+  "remindEvery": "Dopóki karta leży, przypominaj co",
+  "reminders": "Przypomnienia",
   "removePicture": "Usuń obrazek",
   "repeatEvery": "co {seconds} s",
   "@repeatEvery": {
@@ -169,10 +281,28 @@
   "saved": "Zapisano w pudełku.",
   "scanFailed": "Nie udało się rozpocząć wyszukiwania. Spróbuj ponownie.",
   "searchAgain": "Szukaj ponownie",
-  "searchSymbols": "Szukaj obrazka",
   "searchingHint": "Podłącz zasilanie pudełka i trzymaj telefon blisko.",
   "searchingTitle": "Szukam pudełka…",
+  "sendEstimate": "Wysyłanie do pudełka: ok. {time}.",
+  "@sendEstimate": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "sendTest": "Wyślij próbę",
+  "sendingLeft": "Wysyłam do pudełka… jeszcze ok. {time}",
+  "@sendingLeft": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "sendingToBox": "Wysyłam do pudełka…",
+  "serverFail": "Pudełko nie może dogadać się z serwerem powiadomień",
+  "serverOk": "Serwer powiadomień odpowiada",
   "settings": "Ustawienia",
   "sizeCm": "{cm} cm",
   "@sizeCm": {
@@ -182,14 +312,26 @@
       }
     }
   },
+  "someoneComing": "Ktoś już idzie",
+  "soundFromFile": "Plik",
   "speechLanguage": "Język mowy",
   "speechText": "Co ma powiedzieć",
   "speechTextHint": "np. Chcę pić",
   "stickerSize": "Rozmiar naklejki",
-  "symbolLibrary": "Biblioteka symboli",
+  "stop": "Zatrzymaj",
   "synthesizer": "Syntezator",
   "takePhoto": "Aparat",
-  "tapToRecord": "Stuknij i powiedz komunikat (do 15 s).",
+  "tapToRecord": "Stuknij i powiedz komunikat (do {limit}).",
+  "@tapToRecord": {
+    "placeholders": {
+      "limit": {
+        "type": "String"
+      }
+    }
+  },
+  "testNeedsWifi": "Najpierw połącz pudełko z Wi-Fi.",
+  "testSent": "Pudełko wysyła próbę. Powiadomienie przyjdzie za kilka sekund.",
+  "thisPhone": "Ten telefon",
   "tryAgain": "Spróbuj ponownie",
   "typeTextFirst": "Wpisz, co ma powiedzieć pudełko.",
   "untitledCard": "Bez nazwy",
@@ -200,5 +342,37 @@
   "voiceRate": "Tempo",
   "voiceSection": "Głos syntezatora (w tym telefonie)",
   "volume": "Głośność",
-  "whatBoxSays": "Co mówi pudełko"
+  "whatBoxPlays": "Co gra pudełko",
+  "whichCards": "Potem włącz „Powiadom opiekuna” na kartach, które mają wołać.",
+  "whoComing": "{who} idzie",
+  "@whoComing": {
+    "placeholders": {
+      "who": {
+        "type": "String"
+      }
+    }
+  },
+  "wifiChoose": "Wybierz sieć Wi-Fi",
+  "wifiConnecting": "Łączę…",
+  "wifiEmpty": "Pudełko nie widzi żadnej sieci. Używa tylko Wi-Fi 2,4 GHz.",
+  "wifiFailed": "Nie udało się połączyć. Postaw pudełko bliżej routera i spróbuj ponownie.",
+  "wifiForget": "Zapomnij sieć",
+  "wifiName": "Nazwa sieci",
+  "wifiNone": "Nie ustawiono",
+  "wifiNotFound": "Pudełko nie widzi tej sieci. Używa tylko Wi-Fi 2,4 GHz.",
+  "wifiOnline": "Połączone",
+  "wifiOther": "Inna sieć",
+  "wifiPassword": "Hasło sieci „{ssid}”",
+  "@wifiPassword": {
+    "placeholders": {
+      "ssid": {
+        "type": "String"
+      }
+    }
+  },
+  "wifiScanning": "Pudełko szuka sieci…",
+  "wifiWrongPassword": "Nie udało się połączyć. Sprawdź hasło.",
+  "yourName": "Twój podpis",
+  "yourNameHelp": "Inne telefony zobaczą: „Mama idzie”.",
+  "yourNameHint": "np. Mama"
 }

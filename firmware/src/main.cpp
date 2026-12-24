@@ -1,5 +1,6 @@
 // aacbox — pudełko z kartami NFC, które mówią.
-// Dziecko kładzie kartę na czytniku, pudełko odtwarza komunikat przypisany w aplikacji.
+// Dziecko kładzie kartę na czytniku, pudełko odtwarza dźwięk przypisany w aplikacji
+// i (jeśli tak ustawiono) wysyła powiadomienie na telefony opiekunów.
 // Protokół z aplikacją: docs/protocol.md
 
 #include <Arduino.h>
@@ -11,7 +12,9 @@
 #include "config.h"
 #include "crc32.h"
 #include "led.h"
+#include "net.h"
 #include "nfc.h"
+#include "seal.h"
 #include "store.h"
 
 namespace {
@@ -23,12 +26,14 @@ bool storeOk = false;
 // ---- sesja z telefonem ----
 bool sessionAuth = false;
 String sessionToken;
+seal::Session sealed;  // jednorazowe klucze do hasła Wi-Fi i klucza powiadomień
 
 // ---- odbiór pliku ----
 enum class UploadKind : uint8_t { None, Audio, Image };
 UploadKind uploadKind = UploadKind::None;
 String uploadId;
-uint32_t uploadCrc = 0;
+uint32_t uploadCrc = 0;      // zapowiedziane przez telefon
+uint32_t uploadCrcNow = 0;   // policzone z tego, co przyszło
 uint32_t uploadStartedAt = 0;
 
 // ---- tryb nauki ----
@@ -44,6 +49,8 @@ uint8_t misses = 0;
 uint32_t nextPoll = 0;
 bool repeatEnabled = false;
 uint32_t repeatAt = 0;
+bool longSound = false;       // bajka albo piosenka: milknie po zdjęciu karty
+uint32_t comingToneUntil = 0;  // sygnał „Idę” czeka, aż pudełko skończy mówić
 
 bool timeReached(uint32_t t) { return static_cast<int32_t>(millis() - t) >= 0; }
 
@@ -100,8 +107,28 @@ void streamBuffer(const char* op, const uint8_t* data, size_t size) {
 
 void freeUpload() {
   blelink::freeUpload();
+  store::uploadAbort();
   uploadKind = UploadKind::None;
   uploadId = "";
+}
+
+// Przepisuje odebrane dane do pliku: pełnymi porcjami po 4 kB, a gdy all, to do końca.
+bool pumpUpload(size_t budget, bool all) {
+  static uint8_t chunk[4096];
+  while (budget > 0) {
+    if (!all && blelink::uploadWaiting() < sizeof(chunk)) break;
+    size_t n = blelink::readUpload(chunk, sizeof(chunk));
+    if (n == 0) break;
+    uploadCrcNow = crc32Update(uploadCrcNow, chunk, n);
+    if (!store::uploadWrite(chunk, n)) return false;
+    budget -= n < budget ? n : budget;
+  }
+  return true;
+}
+
+// Dźwięk tej karty zaraz się zmieni albo zniknie.
+void silence(const String& id) {
+  if (audio::isPlaying(store::audioPath(id))) audio::stopAndWait();
 }
 
 // ---- komendy ----
@@ -118,6 +145,8 @@ void cmdHello(JsonDocument& doc) {
   r["pair"] = pairingOpen() ? 1 : 0;
   r["nfc"] = nfcOk ? 1 : 0;
   sendJson(r);
+  const char* os = doc["os"] | "";
+  if (os[0]) blelink::tuneFor(os[0]);
 }
 
 void cmdPair(JsonDocument& doc) {
@@ -149,6 +178,15 @@ void cmdGet(JsonDocument& doc) {
     if (!buf) return sendErr("get", "fs");
     streamBuffer("get", buf, size);
     free(buf);
+  } else if (!strcmp(what, "net")) {
+    // Klucz powiadomień dostaje tylko telefon, który przed chwilą wymienił klucze ("key").
+    std::string key;
+    if (!sealed.close(net::key().c_str(), key)) key.clear();
+    String info = net::infoJson(key.c_str());
+    streamBuffer("get", reinterpret_cast<const uint8_t*>(info.c_str()), info.length());
+  } else if (!strcmp(what, "scan")) {
+    String list = net::scanJson();
+    streamBuffer("get", reinterpret_cast<const uint8_t*>(list.c_str()), list.length());
   } else {
     sendErr("get", "args");
   }
@@ -162,6 +200,9 @@ void cmdSet(JsonDocument& doc) {
     audio::setVolume(s.volume);
   }
   if (doc["rep"].is<int>()) s.repeatS = constrain(doc["rep"].as<int>(), 0, 3600);
+  if (doc["nrep"].is<int>()) s.remindS = constrain(doc["nrep"].as<int>(), 0, 7200);
+  if (doc["nack"].is<int>()) s.snoozeS = constrain(doc["nack"].as<int>(), 0, 7200);
+  net::setReminders(s.remindS, s.snoozeS);
   if (!store::save()) return sendErr("set", "fs");
   sendOk("set");
 }
@@ -173,6 +214,7 @@ void cmdLearn(JsonDocument& doc) {
   learnNum = num;
   learnUntil = millis() + LEARN_TIMEOUT_MS;
   present = false;  // karta leżąca już na czytniku też się liczy
+  net::cardRemoved();
   audio::stop();
   sendOk("learn");
 }
@@ -184,10 +226,13 @@ void cmdCard(JsonDocument& doc) {
   if (!card) return sendErr("card", "full");
   if (doc["label"].is<const char*>()) card->label = clipUtf8(doc["label"].as<String>(), MAX_LABEL_BYTES);
   if (doc["text"].is<const char*>()) card->text = clipUtf8(doc["text"].as<String>(), MAX_TEXT_BYTES);
-  if (doc["sym"].is<const char*>()) card->sym = clipUtf8(doc["sym"].as<String>(), MAX_SYMBOL_BYTES);
   if (doc["kind"].is<const char*>()) {
     String kind = doc["kind"].as<String>();
-    if (kind == "tts" || kind == "rec") card->kind = kind;
+    if (kind == "tts" || kind == "rec" || kind == "file") card->kind = kind;
+  }
+  if (doc["ntf"].is<int>()) {
+    card->notify = doc["ntf"].as<int>() == 1;
+    if (!card->notify && presentId == id) net::cardRemoved();
   }
   if (!store::save()) return sendErr("card", "fs");
   sendOk("card");
@@ -214,13 +259,27 @@ void cmdPut(JsonDocument& doc) {
   } else {
     return sendErr("put", "args");
   }
-  if (size == 0 || size > limit || size % (kind == UploadKind::Audio ? 2 : 1) != 0) return sendErr("put", "size");
+  if (size == 0 || size > limit) return sendErr("put", "size");
   if (!parseCrcHex(doc["crc"] | "", uploadCrc)) return sendErr("put", "args");
   // Plik zapisujemy obok starego, więc potrzebne jest miejsce na całość (z zapasem).
-  if (size + 16384 > store::freeBytes()) return sendErr("put", "full");
-  if (!blelink::startUpload(size)) return sendErr("put", "mem");
+  size_t needed = size + size / 200 + 32768;
+  size_t available = store::freeBytes();
+  if (needed > available) {
+    // Za mało na oba dźwięki naraz: stary usuwamy od razu.
+    if (kind != UploadKind::Audio || needed > available + card->audioLen) return sendErr("put", "full");
+    silence(id);
+    store::removeFile(path);
+    card->audioLen = card->audioMs = card->audioCrc = 0;
+    if (!store::save()) return sendErr("put", "fs");
+  }
+  if (!store::uploadOpen()) return sendErr("put", "fs");
+  if (!blelink::startUpload(size)) {
+    store::uploadAbort();
+    return sendErr("put", "mem");
+  }
   uploadKind = kind;
   uploadId = id;
+  uploadCrcNow = 0;
   uploadStartedAt = millis();
   sendOk("put");
 }
@@ -245,9 +304,11 @@ void cmdEnd() {
     sendJson(r);
     return;
   }
-  const uint8_t* data = blelink::uploadData();
-  uint32_t crc = crc32Of(data, size);
-  if (crc != uploadCrc) {
+  if (!pumpUpload(SIZE_MAX, true)) {
+    freeUpload();
+    return sendErr("end", "fs");
+  }
+  if (uploadCrcNow != uploadCrc) {
     freeUpload();
     return sendErr("end", "crc");
   }
@@ -256,22 +317,30 @@ void cmdEnd() {
     freeUpload();
     return sendErr("end", "nocard");
   }
-  bool ok;
-  if (uploadKind == UploadKind::Audio) {
-    audio::stopAndWait();  // nie podmieniamy pliku w trakcie grania
-    ok = store::writeFileAtomic(store::audioPath(uploadId), data, size);
-    if (ok) {
-      card->audioLen = size;
-      card->audioCrc = crc;
-    }
-  } else {
-    ok = store::writeFileAtomic(store::imagePath(uploadId), data, size);
-    if (ok) card->imageCrc = crc;
+  bool isAudio = uploadKind == UploadKind::Audio;
+  String path = isAudio ? store::audioPath(uploadId) : store::imagePath(uploadId);
+  if (isAudio) silence(uploadId);  // nie podmieniamy pliku w trakcie grania
+  if (!store::uploadCommit(path, size)) {
+    freeUpload();
+    return sendErr("end", "fs");
   }
-  Serial.printf("[put] %s %s: %u B, %lu ms\n", uploadKind == UploadKind::Audio ? "dźwięk" : "obrazek",
-                uploadId.c_str(), static_cast<unsigned>(size), static_cast<unsigned long>(millis() - uploadStartedAt));
+  bool playable = true;
+  if (isAudio) {
+    card->audioMs = audio::fileMs(path);
+    playable = card->audioMs > 0;
+    card->audioLen = playable ? size : 0;
+    card->audioCrc = playable ? uploadCrcNow : 0;
+    if (!playable) store::removeFile(path);
+  } else {
+    card->imageCrc = uploadCrcNow;
+  }
+  uint32_t took = millis() - uploadStartedAt;
+  Serial.printf("[put] %s %s: %u B, %lu ms (%lu kB/s)\n", isAudio ? "dźwięk" : "obrazek", uploadId.c_str(),
+                static_cast<unsigned>(size), static_cast<unsigned long>(took),
+                static_cast<unsigned long>(size / (took > 0 ? took : 1)));
   freeUpload();
-  if (!ok || !store::save()) return sendErr("end", "fs");
+  if (!store::save()) return sendErr("end", "fs");
+  if (!playable) return sendErr("end", "format");
   sendOk("end");
 }
 
@@ -286,7 +355,8 @@ void cmdDel(JsonDocument& doc) {
     if (!store::save()) return sendErr("del", "fs");
     return sendOk("del");
   }
-  audio::stopAndWait();
+  silence(id);
+  if (presentId == id) net::cardRemoved();
   if (!store::removeCard(id)) return sendErr("del", "fs");
   sendOk("del");
 }
@@ -294,7 +364,8 @@ void cmdDel(JsonDocument& doc) {
 void cmdPlay(JsonDocument& doc) {
   String id = doc["id"] | "";
   if (id.length() == 0) {
-    audio::playTone(audio::Tone::Test);
+    // Próba głośności. Gdy coś już gra, głośność słychać i bez niej.
+    if (!audio::busy()) audio::playTone(audio::Tone::Test);
     return sendOk("play");
   }
   store::Card* card = store::find(id);
@@ -302,6 +373,46 @@ void cmdPlay(JsonDocument& doc) {
   if (card->audioLen == 0) return sendErr("play", "noaudio");
   audio::playFile(store::audioPath(id));
   sendOk("play");
+}
+
+// Wymiana jednorazowych kluczy przed hasłem Wi-Fi albo kluczem powiadomień (seal.h).
+void cmdKey(JsonDocument& doc) {
+  const char* peer = doc["pk"] | "";
+  std::string own;
+  auto rng = [](void*, unsigned char* out, size_t n) -> int {
+    esp_fill_random(out, n);
+    return 0;
+  };
+  if (!sealed.start(peer, sessionToken.c_str(), own, rng)) return sendErr("key", "args");
+  JsonDocument r;
+  r["ev"] = "key";
+  r["pk"] = own;
+  sendJson(r);
+}
+
+void cmdWifi(JsonDocument& doc) {
+  String ssid = doc["ssid"] | "";
+  std::string password;
+  if (ssid.length() > 32) return sendErr("wifi", "args");
+  if (doc["pw"].is<const char*>()) {
+    if (!sealed.open(doc["pw"].as<const char*>(), password)) return sendErr("wifi", "key");
+    if (password.size() > 64) return sendErr("wifi", "args");
+  }
+  if (!net::setWifi(ssid, password.c_str())) return sendErr("wifi", "fs");
+  sendOk("wifi");
+}
+
+void cmdServer(JsonDocument& doc) {
+  String url = doc["url"] | "";
+  if (url.length() > 200 || (url.length() > 0 && !url.startsWith("https://"))) return sendErr("srv", "args");
+  if (!net::setServer(url)) return sendErr("srv", "fs");
+  sendOk("srv");
+}
+
+// Nazwa do powiadomień: nadana w aplikacji albo AACBox-XXXX.
+String displayName() {
+  const String& name = store::settings().name;
+  return name.length() > 0 ? name : boxId;
 }
 
 void handleCommand(const String& json) {
@@ -324,14 +435,30 @@ void handleCommand(const String& json) {
   if (!strcmp(op, "card")) return cmdCard(doc);
   if (!strcmp(op, "put")) return cmdPut(doc);
   if (!strcmp(op, "end")) return cmdEnd();
+  if (!strcmp(op, "abort")) {
+    freeUpload();
+    return sendOk("abort");
+  }
   if (!strcmp(op, "del")) return cmdDel(doc);
   if (!strcmp(op, "play")) return cmdPlay(doc);
   if (!strcmp(op, "stop")) {
     audio::stop();
     return sendOk("stop");
   }
+  if (!strcmp(op, "key")) return cmdKey(doc);
+  if (!strcmp(op, "wifi")) return cmdWifi(doc);
+  if (!strcmp(op, "srv")) return cmdServer(doc);
+  if (!strcmp(op, "scan")) {
+    net::startScan();
+    return sendOk("scan");
+  }
+  if (!strcmp(op, "ntest")) {
+    net::sendTest(displayName());
+    return sendOk("ntest");
+  }
   if (!strcmp(op, "forget")) {
     store::forgetOtherPhones(sessionToken);
+    if (!net::resetIdentity()) return sendErr("forget", "fs");
     return sendOk("forget");
   }
   sendErr(op, "op");
@@ -421,23 +548,40 @@ void onCardPlaced(const nfc::Tag& tag) {
   ev["known"] = card ? 1 : 0;
   sendJson(ev);
 
+  longSound = false;
+  repeatEnabled = false;
+  comingToneUntil = 0;
   if (hasAudio) {
     audio::playFile(store::audioPath(id));
     led::flashOk();
-    repeatEnabled = true;
+    longSound = card->audioMs > LONG_SOUND_MS;
+    repeatEnabled = !longSound;
     repeatAt = 0;
   } else {
     audio::playTone(audio::Tone::Unknown);
     led::flashUnknown();
-    repeatEnabled = false;
   }
+  if (card && card->notify) {
+    net::cardPlaced(id, card->label.length() > 0 ? card->label : card->text, displayName());
+  } else {
+    net::cardRemoved();
+  }
+}
+
+void onCardRemoved() {
+  if (longSound && audio::isPlaying(store::audioPath(presentId))) audio::stop();
+  present = false;
+  presentId = "";
+  repeatEnabled = false;
+  longSound = false;
+  net::cardRemoved();
 }
 
 // Karta leży dalej: powtórz po ustawionym czasie od końca poprzedniego komunikatu.
 void onCardStillThere() {
   uint16_t rep = store::settings().repeatS;
   if (!repeatEnabled || learning || rep == 0) return;
-  if (audio::busy()) {
+  if (audio::busy() || net::coming()) {  // po „Idę” pudełko już nie woła
     repeatAt = 0;
     return;
   }
@@ -476,9 +620,40 @@ void nfcTick() {
     misses = 0;
     onCardPlaced(tag);
   } else if (present && ++misses >= NFC_MISSES_TO_REMOVE) {
-    present = false;
-    presentId = "";
-    repeatEnabled = false;
+    onCardRemoved();
+  }
+}
+
+// Wieści z internetu: „Idę” od opiekuna, zmiana stanu Wi-Fi, wynik szukania sieci.
+void netTick() {
+  String who;
+  if (net::takeComing(who)) {
+    led::flashOk();
+    comingToneUntil = (millis() + 8000) | 1;
+    JsonDocument r;
+    r["ev"] = "coming";
+    r["by"] = clipUtf8(who, 40);
+    sendJson(r);
+  }
+  if (comingToneUntil != 0) {
+    if (longSound || timeReached(comingToneUntil)) {
+      comingToneUntil = 0;  // piosenki nie przerywamy: wystarczy dioda
+    } else if (!audio::busy()) {
+      comingToneUntil = 0;
+      audio::playTone(audio::Tone::Coming);
+    }
+  }
+  bool changed = net::takeStateChange();
+  bool scanned = net::takeScanDone();
+  if (!sessionAuth) return;
+  JsonDocument r;
+  if (changed) {
+    r["ev"] = "net";
+    sendJson(r);
+  }
+  if (scanned) {
+    r["ev"] = "scan";
+    sendJson(r);
   }
 }
 
@@ -487,6 +662,10 @@ void updateLed() {
     led::setMode(led::Mode::Error);
   } else if (learning) {
     led::setMode(led::Mode::Learning);
+  } else if (net::coming()) {
+    led::setMode(led::Mode::Coming);
+  } else if (net::waiting()) {
+    led::setMode(led::Mode::Calling);
   } else if (blelink::connected()) {
     led::setMode(led::Mode::Connected);
   } else if (pairingOpen()) {
@@ -515,6 +694,8 @@ void setup() {
   snprintf(name, sizeof(name), "AACBox-%02X%02X", mac[4], mac[5]);
   boxId = name;
   blelink::begin(boxId);
+  net::begin();
+  net::setReminders(store::settings().remindS, store::settings().snoozeS);
 
   audio::playTone(nfcOk && storeOk ? audio::Tone::Success : audio::Tone::Error);
 }
@@ -525,6 +706,7 @@ void loop() {
     sessionAuth = false;
     sessionToken = "";
     learning = false;
+    sealed.reset();
     freeUpload();
   }
 
@@ -538,10 +720,21 @@ void loop() {
     r["at"] = gapAt;
     sendJson(r);
   }
-  // Porzucony transfer (np. telefon zgubił zasięg) zwalnia pamięć po 3 minutach.
-  if (blelink::uploadActive() && millis() - uploadStartedAt > 180000) freeUpload();
+  if (blelink::uploadActive()) {
+    if (!pumpUpload(16384, false)) {
+      freeUpload();
+      JsonDocument r;
+      r["ev"] = "abort";
+      r["code"] = "fs";
+      sendJson(r);
+    } else if (blelink::uploadIdleMs() > UPLOAD_IDLE_MS) {
+      Serial.println("[put] telefon przestał wysyłać");
+      freeUpload();
+    }
+  }
 
   nfcTick();
+  netTick();
   updateLed();
   led::tick();
   delay(2);

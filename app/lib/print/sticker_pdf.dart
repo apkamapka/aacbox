@@ -5,7 +5,6 @@ import 'dart:typed_data';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 
 import '../core/theme/app_colors.dart';
 
@@ -13,10 +12,9 @@ import '../core/theme/app_colors.dart';
 class Sticker {
   final String label;
   final String number;
-  final String? assetPath; // symbol z biblioteki
-  final String? filePath; // zdjęcie
+  final String? filePath; // obrazek karty (kwadrat)
 
-  const Sticker({required this.label, required this.number, this.assetPath, this.filePath});
+  const Sticker({required this.label, required this.number, this.filePath});
 }
 
 // A4 przy 150 dpi (jak wydruk tablicy w godoMyAAC).
@@ -67,16 +65,9 @@ Future<Uint8List> buildStickerPdf(List<Sticker> stickers, {required double sizeM
 
 Future<ui.Image?> _loadImage(Sticker sticker, int targetWidth) async {
   try {
-    Uint8List? bytes;
     final file = sticker.filePath;
-    final asset = sticker.assetPath;
-    if (file != null && await File(file).exists()) {
-      bytes = await File(file).readAsBytes();
-    } else if (asset != null) {
-      final data = await rootBundle.load(asset);
-      bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
-    }
-    if (bytes == null) return null;
+    if (file == null || !await File(file).exists()) return null;
+    final bytes = await File(file).readAsBytes();
     final codec = await ui.instantiateImageCodec(bytes, targetWidth: targetWidth);
     final frame = await codec.getNextFrame(); // animacja: pierwsza klatka
     codec.dispose();
@@ -111,7 +102,7 @@ void _drawSticker(Canvas canvas, Rect r, Sticker sticker, ui.Image? image, {requ
       canvas: canvas,
       rect: window,
       image: image,
-      fit: sticker.filePath != null ? BoxFit.cover : BoxFit.contain,
+      fit: BoxFit.cover,
       filterQuality: FilterQuality.medium,
     );
     canvas.restore();

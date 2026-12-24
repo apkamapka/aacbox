@@ -1,6 +1,6 @@
 import '../l10n/app_localizations.dart';
 
-/// Kod błędu (z pudełka albo połączenia) → zdanie dla użytkownika.
+/// Kod błędu (z pudełka, połączenia albo serwera powiadomień) → zdanie dla użytkownika.
 String errorMessage(AppLocalizations l10n, String? code) {
   switch (code) {
     case 'disconnected':
@@ -33,7 +33,22 @@ String errorMessage(AppLocalizations l10n, String? code) {
       return l10n.errTagType;
     case 'ble':
       return l10n.errBluetooth;
+    case 'format':
+      return l10n.errFormat;
+    case 'key':
+      return l10n.errKey;
+    case 'push_notConfigured':
+      return l10n.pushNotConfigured;
+    case 'push_denied':
+      return l10n.pushDenied;
+    case 'push_unavailable':
+      return l10n.pushUnavailable;
+    case 'cloud_noserver':
+      return l10n.errServerNotSet;
+    case 'cloud_offline':
+      return l10n.errOffline;
     default:
+      if (code != null && code.startsWith('cloud_')) return l10n.errServer(code.substring(6));
       return l10n.errGeneric(code ?? '?');
   }
 }

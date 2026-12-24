@@ -39,6 +39,10 @@
 	<string>Aparat robi zdjęcie, które pojawi się na karcie i naklejce.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>Zdjęcie z galerii pojawi się na karcie i naklejce.</string>
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UILaunchStoryboardName</key>
 	<string>LaunchScreen</string>
 	<key>UIMainStoryboardFile</key>

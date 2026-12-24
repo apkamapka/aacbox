@@ -5,6 +5,7 @@
 #include <freertos/semphr.h>
 
 #include "config.h"
+#include "upload_ring.h"
 
 namespace blelink {
 namespace {
@@ -27,16 +28,13 @@ volatile bool disconnectedFlag = false;
 volatile uint16_t connHandle = BLE_HS_CONN_HANDLE_NONE;
 volatile uint16_t currentMtu = 23;
 
-struct Upload {
-  uint8_t* buf = nullptr;
-  size_t size = 0;
-  size_t received = 0;
-  bool accepting = false;
-  bool gapPending = false;
-  bool gapReported = false;
-  bool overflow = false;
+UploadRing up;  // pamięć: UPLOAD_RING_BYTES w PSRAM
+volatile uint32_t uploadLastAt = 0;
+
+struct UploadGuard {
+  UploadGuard() { xSemaphoreTake(uploadLock, portMAX_DELAY); }
+  ~UploadGuard() { xSemaphoreGive(uploadLock); }
 };
-Upload up;
 
 class ServerCallbacks : public NimBLEServerCallbacks {
   void onConnect(NimBLEServer* s, NimBLEConnInfo& info) override {
@@ -44,7 +42,7 @@ class ServerCallbacks : public NimBLEServerCallbacks {
     currentMtu = info.getMTU();
     isConnected = true;
     connectedFlag = true;
-    // 15–30 ms: szybsze przesyłanie nagrań (iOS akceptuje od 15 ms).
+    // 15–30 ms na początek; po "hello" wiadomo, co to za telefon (tuneFor).
     s->updateConnParams(info.getConnHandle(), 12, 24, 0, 400);
     Serial.printf("[ble] połączono: %s\n", info.getAddress().toString().c_str());
   }
@@ -60,6 +58,14 @@ class ServerCallbacks : public NimBLEServerCallbacks {
   void onMTUChange(uint16_t value, NimBLEConnInfo&) override {
     currentMtu = value;
     Serial.printf("[ble] MTU %u\n", value);
+  }
+
+  void onConnParamsUpdate(NimBLEConnInfo& info) override {
+    Serial.printf("[ble] odstęp %u.%02u ms\n", info.getConnInterval() * 125 / 100, info.getConnInterval() * 125 % 100);
+  }
+
+  void onPhyUpdate(NimBLEConnInfo&, uint8_t txPhy, uint8_t rxPhy) override {
+    Serial.printf("[ble] łącze %uM/%uM\n", txPhy, rxPhy);
   }
 };
 
@@ -84,23 +90,9 @@ class DataCallbacks : public NimBLECharacteristicCallbacks {
     const uint8_t* d = value.data();
     uint32_t offset = d[0] | (d[1] << 8) | (d[2] << 16) | (static_cast<uint32_t>(d[3]) << 24);
     size_t n = value.size() - 4;
-    xSemaphoreTake(uploadLock, portMAX_DELAY);
-    if (up.buf && up.accepting) {
-      if (offset != up.received) {
-        // Przyjmujemy tylko kolejny oczekiwany kawałek; o luce mówimy raz.
-        if (!up.gapReported) {
-          up.gapPending = true;
-          up.gapReported = true;
-        }
-      } else if (up.received + n > up.size) {
-        up.overflow = true;
-      } else {
-        memcpy(up.buf + up.received, d + 4, n);
-        up.received += n;
-        up.gapReported = false;
-      }
-    }
-    xSemaphoreGive(uploadLock);
+    UploadGuard g;
+    up.add(offset, d + 4, n);
+    uploadLastAt = millis();
   }
 };
 
@@ -109,6 +101,8 @@ class DataCallbacks : public NimBLECharacteristicCallbacks {
 void begin(const String& advertisedName) {
   commands = xQueueCreate(4, sizeof(CommandItem));
   uploadLock = xSemaphoreCreateMutex();
+  uint8_t* memory = static_cast<uint8_t*>(ps_malloc(UPLOAD_RING_BYTES));
+  up.setMemory(memory, memory ? UPLOAD_RING_BYTES : 0);
 
   NimBLEDevice::init(advertisedName.c_str());
   NimBLEDevice::setMTU(517);
@@ -136,6 +130,18 @@ void begin(const String& advertisedName) {
 bool connected() { return isConnected; }
 
 uint16_t mtu() { return currentMtu; }
+
+void tuneFor(char os) {
+  uint16_t handle = connHandle;
+  if (!isConnected || handle == BLE_HS_CONN_HANDLE_NONE) return;
+  server->setDataLen(handle, 251);
+  server->updatePhy(handle, BLE_GAP_LE_PHY_2M_MASK, BLE_GAP_LE_PHY_2M_MASK, 0);
+  if (os == 'i') {
+    server->updateConnParams(handle, 12, 12, 0, 400);  // iPhone: dokładnie 15 ms, inaczej odmawia
+  } else if (os == 'a') {
+    server->updateConnParams(handle, 6, 12, 0, 400);  // Android: 7,5–15 ms
+  }
+}
 
 bool takeConnected() {
   if (!connectedFlag) return false;
@@ -194,56 +200,55 @@ bool sendData(uint32_t offset, const uint8_t* data, size_t len) {
 }
 
 bool startUpload(size_t size) {
-  freeUpload();
-  uint8_t* buf = static_cast<uint8_t*>(ps_malloc(size > 0 ? size : 1));
-  if (!buf) return false;
-  xSemaphoreTake(uploadLock, portMAX_DELAY);
-  up = Upload();
-  up.buf = buf;
-  up.size = size;
-  up.accepting = true;
-  xSemaphoreGive(uploadLock);
-  return true;
+  UploadGuard g;
+  uploadLastAt = millis();
+  return up.start(size);
 }
 
 void freeUpload() {
-  if (!uploadLock) return;
-  xSemaphoreTake(uploadLock, portMAX_DELAY);
-  uint8_t* buf = up.buf;
-  up = Upload();
-  xSemaphoreGive(uploadLock);
-  if (buf) free(buf);
+  UploadGuard g;
+  up.stop();
 }
 
-bool uploadActive() { return up.buf != nullptr; }
+bool uploadActive() { return up.active(); }
 
 void setAccepting(bool accepting) {
-  xSemaphoreTake(uploadLock, portMAX_DELAY);
-  up.accepting = accepting && up.buf;
-  if (accepting) up.gapReported = false;
-  xSemaphoreGive(uploadLock);
+  UploadGuard g;
+  up.setAccepting(accepting);
+  uploadLastAt = millis();
 }
 
 size_t uploadReceived() {
-  xSemaphoreTake(uploadLock, portMAX_DELAY);
-  size_t r = up.received;
-  xSemaphoreGive(uploadLock);
-  return r;
+  UploadGuard g;
+  return up.received();
 }
 
-size_t uploadSize() { return up.size; }
+size_t uploadSize() { return up.size(); }
 
-bool uploadOverflow() { return up.overflow; }
+size_t uploadWaiting() {
+  UploadGuard g;
+  return up.waiting();
+}
+
+// Zabiera wyłącznie loop(), dopisuje wyłącznie wątek Bluetooth.
+size_t readUpload(uint8_t* out, size_t max) {
+  size_t n = up.peek(out, max);
+  UploadGuard g;
+  up.drop(n);
+  return n;
+}
+
+bool uploadOverflow() { return up.overflow(); }
+
+uint32_t uploadIdleMs() {
+  uint32_t last = uploadLastAt;  // najpierw odczyt: w trakcie może przyjść nowszy pakiet
+  return millis() - last;
+}
 
 bool takeGap(uint32_t& at) {
-  xSemaphoreTake(uploadLock, portMAX_DELAY);
-  bool pending = up.gapPending;
-  up.gapPending = false;
-  at = up.received;
-  xSemaphoreGive(uploadLock);
-  return pending;
+  UploadGuard g;
+  at = up.received();
+  return up.takeGap();
 }
-
-const uint8_t* uploadData() { return up.buf; }
 
 }  // namespace blelink

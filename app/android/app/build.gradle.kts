@@ -7,6 +7,12 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+// Powiadomienia: plik z konsoli Firebase położony obok tego skryptu (README, punkt 5).
+// Bez niego aplikacja się buduje i działa, tylko bez powiadomień.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
+}
+
 // Klucz podpisywania z android/key.properties (NIE jest w gicie – zawiera hasła).
 // Bez tego pliku wersja release podpisuje się kluczem debug: wystarczy do testów,
 // ale nie do Google Play.

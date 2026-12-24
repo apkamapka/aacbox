@@ -5,13 +5,15 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
 import '../audio/voice_service.dart';
+import '../cloud/linked_box.dart';
 
 /// Nadpisywany w main() gotową instancją SharedPreferences.
 final prefsProvider = Provider<SharedPreferences>((ref) => throw UnimplementedError('prefsProvider'));
 
 final localSettingsProvider = Provider<LocalSettings>((ref) => LocalSettings(ref.watch(prefsProvider)));
 
-/// To, co telefon pamięta lokalnie: token parowania, ostatnie pudełko, głos.
+/// To, co telefon pamięta lokalnie: token parowania, ostatnie pudełko, głos,
+/// pudełka, z których dostaje powiadomienia.
 class LocalSettings {
   LocalSettings(this._prefs);
 
@@ -25,16 +27,54 @@ class LocalSettings {
   static const _kVoiceLocale = 'voiceLocale';
   static const _kVoiceRate = 'voiceRate';
   static const _kVoicePitch = 'voicePitch';
+  static const _kPhoneId = 'phoneId';
+  static const _kPhoneName = 'phoneName';
+  static const _kLinkedBoxes = 'linkedBoxes';
+  static const _kUploadSpeed = 'uploadSpeed';
 
-  /// Losowy identyfikator tego telefonu (32 znaki hex), tworzony raz.
-  String get token {
-    final saved = _prefs.getString(_kToken);
-    if (saved != null && saved.length == 32) return saved;
+  /// Tajny token parowania z pudełkami (32 znaki hex), tworzony raz.
+  String get token => _random(_kToken, 16);
+
+  /// Identyfikator telefonu na serwerze powiadomień (16 znaków hex). Osobny,
+  /// bo token parowania nie powinien wychodzić poza Bluetooth.
+  String get phoneId => _random(_kPhoneId, 8);
+
+  String _random(String name, int bytes) {
+    final saved = _prefs.getString(name);
+    if (saved != null && saved.length == bytes * 2) return saved;
     final random = Random.secure();
-    final token = List.generate(16, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
-    _prefs.setString(_kToken, token);
-    return token;
+    final value = List.generate(bytes, (_) => random.nextInt(256).toRadixString(16).padLeft(2, '0')).join();
+    _prefs.setString(name, value);
+    return value;
   }
+
+  /// Podpis opiekuna w powiadomieniach („Mama idzie”).
+  String get phoneName => _prefs.getString(_kPhoneName) ?? '';
+
+  Future<void> setPhoneName(String name) => _prefs.setString(_kPhoneName, name.trim());
+
+  /// Zmierzona szybkość wysyłania do pudełka (B/s), do szacowania czasu.
+  int get uploadSpeed => _prefs.getInt(_kUploadSpeed) ?? 20000;
+
+  Future<void> setUploadSpeed(int bytesPerSecond) => _prefs.setInt(_kUploadSpeed, bytesPerSecond.clamp(1000, 500000).toInt());
+
+  List<LinkedBox> get linkedBoxes {
+    final raw = _prefs.getString(_kLinkedBoxes);
+    if (raw == null) return const [];
+    try {
+      final decoded = jsonDecode(raw);
+      if (decoded is List) {
+        return [
+          for (final item in decoded)
+            if (item is Map<String, dynamic>) LinkedBox.fromJson(item),
+        ];
+      }
+    } catch (_) {}
+    return const [];
+  }
+
+  Future<void> setLinkedBoxes(List<LinkedBox> boxes) =>
+      _prefs.setString(_kLinkedBoxes, jsonEncode([for (final box in boxes) box.toJson()]));
 
   String? get lastBoxId => _prefs.getString(_kLastBox);
 

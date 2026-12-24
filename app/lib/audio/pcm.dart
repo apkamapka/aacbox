@@ -1,6 +1,8 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
+import 'adpcm.dart';
+
 /// Dźwięk mono w pamięci: próbki -1…1.
 class PcmAudio {
   final Float32List samples;
@@ -17,50 +19,16 @@ class Wav {
   Wav._();
 
   static PcmAudio decode(Uint8List bytes) {
+    final info = _read(bytes);
     final data = ByteData.sublistView(bytes);
-    if (bytes.length < 12 || _tag(bytes, 0) != 'RIFF' || _tag(bytes, 8) != 'WAVE') {
-      throw const FormatException('To nie jest plik WAV');
-    }
-    int? format, channels, rate, bits;
-    int? dataStart, dataLength;
-    var pos = 12;
-    while (pos + 8 <= bytes.length) {
-      final id = _tag(bytes, pos);
-      var size = data.getUint32(pos + 4, Endian.little);
-      final body = pos + 8;
-      if (id == 'fmt ' && body + 16 <= bytes.length) {
-        format = data.getUint16(body, Endian.little);
-        channels = data.getUint16(body + 2, Endian.little);
-        rate = data.getUint32(body + 4, Endian.little);
-        bits = data.getUint16(body + 14, Endian.little);
-        // WAVE_FORMAT_EXTENSIBLE: właściwy format w pierwszych bajtach GUID.
-        if (format == 0xFFFE && size >= 26 && body + 26 <= bytes.length) {
-          format = data.getUint16(body + 24, Endian.little);
-        }
-      } else if (id == 'data') {
-        final available = bytes.length - body;
-        // Nagłówek bywa niedomknięty (0 albo 0xFFFFFFFF) – bierzemy, co jest w pliku.
-        if (size == 0 || size > available) size = available;
-        dataStart = body;
-        dataLength = size;
-        break;
-      }
-      pos = body + size + (size & 1);
-    }
-    if (format == null || channels == null || rate == null || bits == null || dataStart == null) {
-      throw const FormatException('Niepełny plik WAV');
-    }
-    // Kopie bez „?” – zmienne przechwycone w funkcji read() nie są promowane.
-    final fmt = format;
-    final channelCount = channels;
-    final sampleRate = rate;
-    final bitDepth = bits;
-    final start = dataStart;
-    final length = dataLength ?? 0;
-    if (channelCount < 1 || sampleRate < 4000 || bitDepth < 8) throw const FormatException('Dziwny format WAV');
+    // Kopie: zmienne przechwycone w funkcji read() muszą być lokalne.
+    final fmt = info.format;
+    final channelCount = info.channels;
+    final bitDepth = info.bits;
+    final start = info.start;
     final bytesPerSample = bitDepth ~/ 8;
     final frameBytes = bytesPerSample * channelCount;
-    final frames = length ~/ frameBytes;
+    final frames = info.length ~/ frameBytes;
     final out = Float32List(frames);
 
     double read(int offset) {
@@ -92,12 +60,60 @@ class Wav {
       final v = sum / channelCount;
       out[f] = v.isFinite ? v.clamp(-1.0, 1.0).toDouble() : 0.0;
     }
-    return PcmAudio(out, sampleRate);
+    return PcmAudio(out, info.rate);
   }
 
-  /// WAV 16 bit mono z surowego PCM (little-endian) – do odsłuchu w telefonie.
-  static Uint8List encodePcm16(Uint8List pcm, int sampleRate) {
-    final out = Uint8List(44 + pcm.length);
+  /// Próbki wprost z pliku, jeśli to już 16 kHz mono 16 bit (tak nagrywa
+  /// aplikacja). null = trzeba przeliczyć przez [decode]. Dla długich nagrań
+  /// oszczędza kilka razy więcej pamięci niż sam plik.
+  static Int16List? samples16k(Uint8List bytes) {
+    final info = _read(bytes);
+    if (info.format != 1 || info.channels != 1 || info.rate != AudioPrep.targetRate || info.bits != 16) return null;
+    return int16View(Uint8List.sublistView(bytes, info.start, info.start + info.length));
+  }
+
+  static _WavInfo _read(Uint8List bytes) {
+    final data = ByteData.sublistView(bytes);
+    if (bytes.length < 12 || _tag(bytes, 0) != 'RIFF' || _tag(bytes, 8) != 'WAVE') {
+      throw const FormatException('To nie jest plik WAV');
+    }
+    int? format, channels, rate, bits;
+    int? dataStart, dataLength;
+    var pos = 12;
+    while (pos + 8 <= bytes.length) {
+      final id = _tag(bytes, pos);
+      var size = data.getUint32(pos + 4, Endian.little);
+      final body = pos + 8;
+      if (id == 'fmt ' && body + 16 <= bytes.length) {
+        format = data.getUint16(body, Endian.little);
+        channels = data.getUint16(body + 2, Endian.little);
+        rate = data.getUint32(body + 4, Endian.little);
+        bits = data.getUint16(body + 14, Endian.little);
+        // WAVE_FORMAT_EXTENSIBLE: właściwy format w pierwszych bajtach GUID.
+        if (format == 0xFFFE && size >= 26 && body + 26 <= bytes.length) {
+          format = data.getUint16(body + 24, Endian.little);
+        }
+      } else if (id == 'data') {
+        final available = bytes.length - body;
+        // Nagłówek bywa niedomknięty (0 albo 0xFFFFFFFF) – bierzemy, co jest w pliku.
+        if (size == 0 || size > available) size = available;
+        dataStart = body;
+        dataLength = size;
+        break;
+      }
+      pos = body + size + (size & 1);
+    }
+    if (format == null || channels == null || rate == null || bits == null || dataStart == null || dataLength == null) {
+      throw const FormatException('Niepełny plik WAV');
+    }
+    if (channels < 1 || rate < 4000 || bits < 8) throw const FormatException('Dziwny format WAV');
+    return _WavInfo(format, channels, rate, bits, dataStart, dataLength);
+  }
+
+  /// WAV 16 bit mono – do odsłuchu w telefonie.
+  static Uint8List encode(Int16List samples, int sampleRate) {
+    final length = samples.length * 2;
+    final out = Uint8List(44 + length);
     final d = ByteData.sublistView(out);
     void tag(int at, String s) {
       for (var i = 0; i < 4; i++) {
@@ -106,7 +122,7 @@ class Wav {
     }
 
     tag(0, 'RIFF');
-    d.setUint32(4, 36 + pcm.length, Endian.little);
+    d.setUint32(4, 36 + length, Endian.little);
     tag(8, 'WAVE');
     tag(12, 'fmt ');
     d.setUint32(16, 16, Endian.little);
@@ -117,39 +133,81 @@ class Wav {
     d.setUint16(32, 2, Endian.little);
     d.setUint16(34, 16, Endian.little);
     tag(36, 'data');
-    d.setUint32(40, pcm.length, Endian.little);
-    out.setRange(44, out.length, pcm);
+    d.setUint32(40, length, Endian.little);
+    out.setRange(44, out.length, int16Bytes(samples));
     return out;
   }
 
   static String _tag(Uint8List b, int at) => String.fromCharCodes(b.sublist(at, at + 4));
 }
 
-/// Przygotowanie dźwięku dla pudełka: 16 kHz mono, bez ciszy na brzegach,
-/// wyrównana głośność, łagodny początek i koniec, maks. 15 s.
+class _WavInfo {
+  final int format, channels, rate, bits, start, length;
+  const _WavInfo(this.format, this.channels, this.rate, this.bits, this.start, this.length);
+}
+
+/// Bajty (little-endian, jak na każdym telefonie) jako próbki 16-bitowe.
+Int16List int16View(Uint8List bytes) {
+  final count = bytes.length ~/ 2;
+  if (bytes.offsetInBytes.isEven) return Int16List.view(bytes.buffer, bytes.offsetInBytes, count);
+  return Int16List.view(Uint8List.fromList(bytes).buffer, 0, count);
+}
+
+Uint8List int16Bytes(Int16List samples) =>
+    Uint8List.view(samples.buffer, samples.offsetInBytes, samples.lengthInBytes);
+
+/// Przygotowanie dźwięku dla pudełka: 16 kHz mono, wyrównana głośność,
+/// łagodny początek i koniec, bez ciszy na brzegach (mowa).
 class AudioPrep {
   AudioPrep._();
 
   static const targetRate = 16000;
-  static const maxSeconds = 15;
 
-  /// Zwraca surowy PCM 16 bit LE. Pusta lista = sama cisza.
-  static Uint8List forBox(PcmAudio input, {double maxGain = 6.0}) {
-    var samples = resample(input.samples, input.sampleRate, targetRate);
-    samples = _removeDc(samples);
-    samples = trimSilence(samples, targetRate);
-    if (samples.isEmpty) return Uint8List(0);
-    final maxLength = targetRate * maxSeconds;
-    if (samples.length > maxLength) samples = Float32List.sublistView(samples, 0, maxLength);
-    samples = normalize(samples, maxGain: maxGain);
-    _fade(samples, targetRate ~/ 125); // 8 ms
-    return toPcm16(samples);
+  /// Mowa z syntezatora albo nagranie w dowolnym formacie. Pusta lista = cisza.
+  static Int16List speech(PcmAudio input, {double maxGain = 4.0}) {
+    final samples = resample(input.samples, input.sampleRate, targetRate);
+    final pcm = Int16List(samples.length);
+    for (var i = 0; i < samples.length; i++) {
+      pcm[i] = (samples[i] * 32767).round().clamp(-32768, 32767).toInt();
+    }
+    return finish(pcm, maxGain: maxGain);
+  }
+
+  /// Ostatni szlif próbek 16 kHz (zmienia [pcm] w miejscu). [trim] obcina ciszę
+  /// na brzegach; przy fragmencie wybranym ręcznie zostawiamy go w całości.
+  static Int16List finish(Int16List pcm, {double maxGain = 4.0, bool trim = true, int fadeMs = 8, int? maxSamples}) {
+    _removeDc(pcm);
+    var out = pcm;
+    if (trim) {
+      final range = soundRange(pcm, targetRate);
+      if (range == null) return Int16List(0);
+      out = Int16List.sublistView(pcm, range.$1, range.$2);
+    }
+    if (maxSamples != null && out.length > maxSamples) out = Int16List.sublistView(out, 0, maxSamples);
+    var peak = 0;
+    for (final v in out) {
+      final a = v < 0 ? -v : v;
+      if (a > peak) peak = a;
+    }
+    if (peak < 100) return Int16List(0); // praktycznie cisza
+    // Szczyt do -1 dBFS, ale bez podbijania szumu ponad maxGain.
+    final gain = math.min(maxGain, 0.89 * 32767 / peak);
+    final fade = math.min(targetRate * fadeMs ~/ 1000, out.length ~/ 2);
+    for (var i = 0; i < out.length; i++) {
+      var g = gain;
+      if (i < fade) g *= i / fade;
+      final left = out.length - 1 - i;
+      if (left < fade) g *= left / fade;
+      out[i] = (out[i] * g).round().clamp(-32768, 32767).toInt();
+    }
+    // Kopia: wycinek trzymałby w pamięci cały bufor (i jechał z nim między wątkami).
+    return out.length == pcm.length ? out : Int16List.fromList(out);
   }
 
   /// Zmiana częstotliwości próbkowania (okienkowany sinc z filtrem
   /// dolnoprzepustowym przy zmniejszaniu – bez „metalicznego” aliasingu).
   static Float32List resample(Float32List x, int from, int to) {
-    if (from == to || x.isEmpty) return Float32List.fromList(x);
+    if (from == to || x.isEmpty) return x;
     final ratio = from / to;
     final outLength = (x.length / ratio).floor();
     final out = Float32List(outLength);
@@ -176,36 +234,36 @@ class AudioPrep {
     return out;
   }
 
-  static Float32List _removeDc(Float32List x) {
-    if (x.isEmpty) return x;
-    var mean = 0.0;
+  static void _removeDc(Int16List x) {
+    if (x.isEmpty) return;
+    var sum = 0;
     for (final v in x) {
-      mean += v;
+      sum += v;
     }
-    mean /= x.length;
-    final out = Float32List(x.length);
+    final mean = (sum / x.length).round();
+    if (mean == 0) return;
     for (var i = 0; i < x.length; i++) {
-      out[i] = x[i] - mean;
+      x[i] = (x[i] - mean).clamp(-32768, 32767).toInt();
     }
-    return out;
   }
 
-  /// Obcina ciszę na początku i końcu (ramki 10 ms), zostawia 60 ms zapasu.
-  static Float32List trimSilence(Float32List x, int rate) {
+  /// Gdzie zaczyna się i kończy dźwięk (ramki 10 ms, 60 ms zapasu).
+  /// null = praktycznie cisza.
+  static (int, int)? soundRange(Int16List x, int rate) {
     final frame = rate ~/ 100;
-    if (x.length < frame) return Float32List(0);
     final frames = x.length ~/ frame;
-    final rms = List<double>.filled(frames, 0);
+    if (frames == 0) return null;
+    final rms = Float64List(frames);
     var loudest = 0.0;
     for (var f = 0; f < frames; f++) {
       var sum = 0.0;
       for (var i = f * frame; i < (f + 1) * frame; i++) {
         sum += x[i] * x[i];
       }
-      rms[f] = math.sqrt(sum / frame);
+      rms[f] = math.sqrt(sum / frame) / 32768;
       loudest = math.max(loudest, rms[f]);
     }
-    if (loudest < 0.003) return Float32List(0); // praktycznie cisza
+    if (loudest < 0.003) return null;
     final threshold = math.max(0.004, loudest * 0.06);
     var first = 0;
     while (first < frames && rms[first] < threshold) {
@@ -216,42 +274,20 @@ class AudioPrep {
       last--;
     }
     const pad = 6; // 60 ms
-    final start = math.max(0, (first - pad) * frame);
-    final end = math.min(x.length, (last + 1 + pad) * frame);
-    return Float32List.fromList(x.sublist(start, end));
+    return (math.max(0, (first - pad) * frame), math.min(x.length, (last + 1 + pad) * frame));
   }
+}
 
-  /// Szczyt do -1 dBFS, ale bez podbijania szumu ponad [maxGain].
-  static Float32List normalize(Float32List x, {double maxGain = 6.0}) {
-    var peak = 0.0;
-    for (final v in x) {
-      peak = math.max(peak, v.abs());
-    }
-    if (peak < 1e-6) return x;
-    final gain = math.min(maxGain, 0.89 / peak);
-    final out = Float32List(x.length);
-    for (var i = 0; i < x.length; i++) {
-      out[i] = (x[i] * gain).clamp(-1.0, 1.0).toDouble();
-    }
-    return out;
-  }
+/// Dźwięk gotowy do wysłania: plik dla pudełka i jego długość.
+class BoxSound {
+  final Uint8List bytes;
+  final Duration duration;
 
-  static void _fade(Float32List x, int length) {
-    final n = math.min(length, x.length ~/ 2);
-    for (var i = 0; i < n; i++) {
-      final g = i / n;
-      x[i] *= g;
-      x[x.length - 1 - i] *= g;
-    }
-  }
+  const BoxSound(this.bytes, this.duration);
 
-  static Uint8List toPcm16(Float32List x) {
-    final out = Uint8List(x.length * 2);
-    final d = ByteData.sublistView(out);
-    for (var i = 0; i < x.length; i++) {
-      final v = (x[i] * 32767).round().clamp(-32768, 32767).toInt();
-      d.setInt16(i * 2, v, Endian.little);
-    }
-    return out;
-  }
+  /// [packed] = ADPCM; pudełko z programem 1.0 rozumie tylko surowy PCM.
+  factory BoxSound.from(Int16List samples, {required bool packed}) => BoxSound(
+        packed ? Adpcm.encode(samples) : Uint8List.fromList(int16Bytes(samples)),
+        Duration(milliseconds: samples.length * 1000 ~/ AudioPrep.targetRate),
+      );
 }

@@ -1,7 +1,7 @@
 name: aacbox
 description: aacbox – ustawianie kart pudełka AAC z czytnikiem NFC (Android i iOS).
 publish_to: 'none'
-version: 1.0.0+1
+version: 1.1.0+2
 
 environment:
   sdk: '>=3.9.0 <4.0.0'
@@ -32,6 +32,15 @@ dependencies:
   image: ^4.5.4
   file_picker: ^8.3.7
 
+  # Dźwięk z pliku, kanały powiadomień, niegasnący ekran (część natywna, w tym repo)
+  aacbox_native:
+    path: packages/aacbox_native
+
+  # Powiadomienia: Firebase Cloud Messaging i szyfrowanie hasła Wi-Fi
+  firebase_core: ^4.3.0
+  firebase_messaging: ^16.1.0
+  crypto: ^3.0.6
+
 dev_dependencies:
   flutter_test:
     sdk: flutter
@@ -46,7 +55,6 @@ flutter:
   generate: true
 
   assets:
-    - assets/symbols/
     - assets/fonts/OFL.txt
 
   fonts:

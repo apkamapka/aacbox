@@ -12,6 +12,7 @@ import 'learn_sheet.dart';
 import 'print_sheet.dart';
 import 'settings_screen.dart';
 import 'widgets/card_picture.dart';
+import 'widgets/volume_slider.dart';
 
 /// Lista kart w pudełku. Przyłożenie karty do pudełka podświetla ją tutaj.
 class CardsScreen extends ConsumerStatefulWidget {
@@ -90,6 +91,7 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
       ),
       floatingActionButton: ready
           ? FloatingActionButton.extended(
+              heroTag: null, // po ponownym połączeniu przez chwilę są dwa
               onPressed: _addCard,
               icon: const Icon(Icons.add_rounded),
               label: Text(l10n.addCard),
@@ -99,6 +101,17 @@ class _CardsScreenState extends ConsumerState<CardsScreen> {
         children: [
           if (!ready) _DisconnectedBanner(phase: box.phase),
           if (readerMissing) _Banner(color: AppColors.coral, icon: Icons.nfc_rounded, text: l10n.readerMissing),
+          if (ready && !box.isCurrent)
+            _Banner(
+              color: AppColors.sun,
+              icon: Icons.system_update_alt_rounded,
+              text: l10n.oldFirmware(box.hello?.firmware ?? '?'),
+            ),
+          if (ready)
+            const Padding(
+              padding: EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: VolumeSlider(),
+            ),
           Expanded(
             child: RefreshIndicator(
               onRefresh: () async {
@@ -186,7 +199,6 @@ class _CardTile extends StatelessWidget {
                             color: palette.tileWindow,
                             child: CardPicture(
                               imageCrc: card.imageCrc,
-                              symbol: card.symbol,
                               imagesVersion: imagesVersion,
                             ),
                           ),
@@ -207,11 +219,20 @@ class _CardTile extends StatelessWidget {
                             child: const _Badge(icon: Icons.volume_off_rounded, color: AppColors.coralDeep),
                           ),
                         )
-                      else if (card.isRecording)
-                        const Positioned(
+                      else if (card.kind != SoundKind.speech)
+                        Positioned(
                           right: 6,
                           top: 6,
-                          child: _Badge(icon: Icons.mic_rounded, color: AppColors.grape),
+                          child: _Badge(
+                            icon: card.kind == SoundKind.file ? Icons.music_note_rounded : Icons.mic_rounded,
+                            color: AppColors.grape,
+                          ),
+                        ),
+                      if (card.notify)
+                        const Positioned(
+                          right: 6,
+                          bottom: 6,
+                          child: _Badge(icon: Icons.notifications_active_rounded, color: AppColors.coral),
                         ),
                     ],
                   ),

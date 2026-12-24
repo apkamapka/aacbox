@@ -109,30 +109,34 @@ Future<bool> showConfirmDialog(
   required String cancelLabel,
   bool destructive = false,
   IconData? icon,
+  void Function(BuildContext dialog)? onOpen,
 }) async {
   final result = await showDialog<bool>(
     context: context,
-    builder: (ctx) => AlertDialog(
-      icon: icon == null
-          ? null
-          : Icon(icon, size: 36, color: destructive ? AppColors.coralDeep : AppColors.sky),
-      title: Text(title, textAlign: icon == null ? TextAlign.start : TextAlign.center),
-      content: Text(message),
-      actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(ctx, false),
-          child: Text(cancelLabel),
-        ),
-        FilledButton(
-          style: destructive
-              ? FilledButton.styleFrom(backgroundColor: AppColors.coralDeep)
-              : null,
-          onPressed: () => Navigator.pop(ctx, true),
-          child: Text(confirmLabel),
-        ),
-      ],
-    ),
+    builder: (ctx) {
+      onOpen?.call(ctx);
+      return AlertDialog(
+        icon: icon == null
+            ? null
+            : Icon(icon, size: 36, color: destructive ? AppColors.coralDeep : AppColors.sky),
+        title: Text(title, textAlign: icon == null ? TextAlign.start : TextAlign.center),
+        content: Text(message),
+        actionsPadding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(ctx, false),
+            child: Text(cancelLabel),
+          ),
+          FilledButton(
+            style: destructive
+                ? FilledButton.styleFrom(backgroundColor: AppColors.coralDeep)
+                : null,
+            onPressed: () => Navigator.pop(ctx, true),
+            child: Text(confirmLabel),
+          ),
+        ],
+      );
+    },
   );
   return result ?? false;
 }

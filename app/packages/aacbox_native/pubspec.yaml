@@ -1,0 +1,21 @@
+name: aacbox_native
+description: Część aacbox napisana natywnie – dźwięk z pliku (MP3, M4A…) na 16 kHz mono, kanały powiadomień, niegasnący ekran.
+publish_to: 'none'
+version: 1.0.0
+
+environment:
+  sdk: '>=3.9.0 <4.0.0'
+  flutter: '>=3.35.0'
+
+dependencies:
+  flutter:
+    sdk: flutter
+
+flutter:
+  plugin:
+    platforms:
+      android:
+        package: pl.akapp.aacbox_native
+        pluginClass: AacboxNativePlugin
+      ios:
+        pluginClass: AacboxNativePlugin

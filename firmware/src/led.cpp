@@ -58,6 +58,12 @@ void tick() {
     case Mode::Learning:
       write(blinkOn ? 40 : 0, blinkOn ? 30 : 0, 0);
       break;
+    case Mode::Calling:
+      write(blinkOn ? 40 : 0, blinkOn ? 12 : 0, 0);
+      break;
+    case Mode::Coming:
+      write(0, 30, 0);
+      break;
     case Mode::Error:
       write(blinkOn ? 40 : 0, 0, 0);
       break;

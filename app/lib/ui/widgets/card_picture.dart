@@ -5,14 +5,11 @@ import 'package:flutter/material.dart';
 
 import '../../core/theme/app_colors.dart';
 import '../../images/card_images.dart';
-import '../../symbols/symbol_catalog.dart';
 
-/// Obrazek karty: nowe zdjęcie, zdjęcie z pudełka (kopia w telefonie),
-/// symbol z biblioteki albo zastępcza ikona.
+/// Obrazek karty: nowy, z pudełka (kopia w telefonie) albo zastępcza ikona.
 class CardPicture extends StatefulWidget {
   final Uint8List? photoBytes;
   final String? imageCrc;
-  final String? symbol;
   final int imagesVersion;
   final double iconSize;
 
@@ -20,7 +17,6 @@ class CardPicture extends StatefulWidget {
     super.key,
     this.photoBytes,
     this.imageCrc,
-    this.symbol,
     this.imagesVersion = 0,
     this.iconSize = 40,
   });
@@ -68,13 +64,6 @@ class _CardPictureState extends State<CardPicture> {
     final file = _file;
     if (file != null && (widget.imageCrc?.isNotEmpty ?? false)) {
       return Image.file(file, fit: BoxFit.cover, gaplessPlayback: true);
-    }
-    final symbol = SymbolCatalog.byKey(widget.symbol);
-    if (symbol != null) {
-      return Padding(
-        padding: const EdgeInsets.all(6),
-        child: Image.asset(symbol.asset, fit: BoxFit.contain, gaplessPlayback: true),
-      );
     }
     return Center(
       child: Icon(Icons.style_rounded, size: widget.iconSize, color: AppColors.sky.withValues(alpha: 0.55)),

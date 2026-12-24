@@ -31,6 +31,7 @@ class BoxClient {
   _PendingResponse? _pending;
   _Download? _download;
   int? _gapAt;
+  BoxException? _uploadError; // pudełko przerwało odbiór (np. pełna pamięć)
   Future<void> _queue = Future.value();
 
   bool get isConnected => _connected;
@@ -137,6 +138,14 @@ class BoxClient {
       case 'learn':
         final error = json['err'];
         _events.add(error is String ? CardLearned(error: error) : CardLearned(result: LearnResult.fromJson(json)));
+      case 'net':
+        _events.add(const NetChanged());
+      case 'scan':
+        _events.add(const WifiScanDone());
+      case 'coming':
+        break; // „Idę” pokazuje ekran wezwania, niezależnie od Bluetooth
+      case 'abort':
+        _uploadError = BoxException('${json['code'] ?? 'fs'}');
       case 'gap':
         final at = json['at'];
         if (at is num) _gapAt = at.toInt();
@@ -213,49 +222,76 @@ class BoxClient {
       });
 
   /// Wysyła plik do pudełka (`audio` albo `img` karty [id]).
-  Future<void> putFile(String what, String id, Uint8List bytes, {void Function(double progress)? onProgress}) =>
+  /// Gdy [isCancelled] zwróci true, kończy się wyjątkiem z kodem `cancelled`.
+  Future<void> putFile(
+    String what,
+    String id,
+    Uint8List bytes, {
+    void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
+  }) =>
       _locked(() async {
         final deviceId = _deviceId;
         if (deviceId == null || !_connected) throw const BoxException('disconnected');
+        _uploadError = null;
         _check(await _send({
           'op': 'put',
           'what': what,
           'id': id,
           'size': bytes.length,
           'crc': Crc32.hexOf(bytes),
-        }, timeout: const Duration(seconds: 10)));
+        }, timeout: const Duration(seconds: 20)));
 
         final chunk = math.max(16, math.min(508, _mtu - 7));
         var position = 0;
-        for (var attempt = 0; attempt < 8; attempt++) {
-          position = await _stream(deviceId, bytes, position, chunk, onProgress);
+        var lastGap = -1;
+        var stuck = 0; // ile razy z rzędu pudełko prosi o to samo miejsce
+        while (stuck < 6) {
+          try {
+            await _stream(deviceId, bytes, position, chunk, onProgress, isCancelled);
+          } on BoxException catch (e) {
+            if (e.code == 'cancelled') await _send({'op': 'abort'}, timeout: const Duration(seconds: 5)).catchError(_ignore);
+            rethrow;
+          }
           final response = await _send({'op': 'end'}, timeout: const Duration(seconds: 40));
           if (response['ev'] == 'ok') {
             onProgress?.call(1);
             return;
           }
           final at = response['at'];
-          if (response['code'] == 'gap' && at is num) {
-            position = at.toInt();
-            continue;
-          }
-          throw BoxException('${response['code'] ?? 'error'}');
+          if (response['code'] != 'gap' || at is! num) throw BoxException('${response['code'] ?? 'error'}');
+          position = at.toInt();
+          stuck = position > lastGap ? 0 : stuck + 1;
+          lastGap = position;
         }
         throw const BoxException('gap');
       });
 
-  Future<int> _stream(
+  static Map<String, dynamic> _ignore(Object _) => const {};
+
+  Future<void> _stream(
     String deviceId,
     Uint8List bytes,
     int start,
     int chunk,
     void Function(double progress)? onProgress,
+    bool Function()? isCancelled,
   ) async {
     _gapAt = null;
     var position = start;
+    final sinceReport = Stopwatch()..start();
     final inFlight = Queue<Future<void>>();
     while (position < bytes.length) {
       if (!_connected) throw const BoxException('disconnected');
+      if (isCancelled?.call() ?? false) {
+        await _settle(inFlight);
+        throw const BoxException('cancelled');
+      }
+      final error = _uploadError;
+      if (error != null) {
+        await _settle(inFlight);
+        throw error;
+      }
       final gap = _gapAt;
       if (gap != null) {
         // Pudełko zgubiło kawałek: dokończ wysłane i zacznij od luki.
@@ -274,10 +310,22 @@ class BoxClient {
       inFlight.add(write);
       if (inFlight.length >= 4) await inFlight.removeFirst();
       position += n;
-      onProgress?.call(position / bytes.length * 0.98);
+      if (sinceReport.elapsedMilliseconds >= 100) {
+        sinceReport.reset();
+        onProgress?.call(position / bytes.length * 0.99);
+      }
     }
     await Future.wait(inFlight);
-    return position;
+  }
+
+  /// Czeka na wysłane już pakiety, nie patrząc na ich błędy.
+  static Future<void> _settle(Queue<Future<void>> writes) async {
+    for (final write in writes) {
+      try {
+        await write;
+      } catch (_) {}
+    }
+    writes.clear();
   }
 }
 
@@ -292,7 +340,7 @@ class _PendingResponse {
   void offer(Map<String, dynamic> json) {
     if (_completer.isCompleted) return;
     final ev = json['ev'];
-    final isAnswer = (op == 'hello' && ev == 'hello') || ((ev == 'ok' || ev == 'err') && (json['op'] == op || json['op'] == ''));
+    final isAnswer = ((op == 'hello' || op == 'key') && ev == op) || ((ev == 'ok' || ev == 'err') && (json['op'] == op || json['op'] == ''));
     if (isAnswer) _completer.complete(json);
   }
 

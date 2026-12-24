@@ -1,0 +1,33 @@
+group = "pl.akapp.aacbox_native"
+version = "1.0"
+
+buildscript {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+rootProject.allprojects {
+    repositories {
+        google()
+        mavenCentral()
+    }
+}
+
+// Sama Java, więc wersja Kotlina w projekcie nie ma tu znaczenia.
+apply plugin: "com.android.library"
+
+android {
+    namespace = "pl.akapp.aacbox_native"
+    compileSdk = 36
+
+    compileOptions {
+        sourceCompatibility = JavaVersion.VERSION_11
+        targetCompatibility = JavaVersion.VERSION_11
+    }
+
+    defaultConfig {
+        minSdk = 24
+    }
+}

@@ -11,6 +11,7 @@ namespace {
 
 constexpr const char* CFG_PATH = "/cfg.json";
 constexpr const char* AUTH_PATH = "/auth.json";
+constexpr const char* UPLOAD_PATH = "/a/upload.tmp";
 
 struct Phone {
   String token;
@@ -20,6 +21,20 @@ struct Phone {
 Settings current;
 std::vector<Card> list;
 std::vector<Phone> phones;
+File uploadFile;
+
+// Niedokończone zapisy sprzed zaniku zasilania.
+void removeTemporaryFiles(const char* dir) {
+  std::vector<String> found;
+  File d = LittleFS.open(dir);
+  if (!d) return;
+  for (File f = d.openNextFile(); f; f = d.openNextFile()) {
+    String path = f.path();
+    if (!f.isDirectory() && path.endsWith(".tmp")) found.push_back(path);
+  }
+  d.close();
+  for (const String& path : found) LittleFS.remove(path);
+}
 
 void loadConfig() {
   File f = LittleFS.open(CFG_PATH, "r");
@@ -34,6 +49,8 @@ void loadConfig() {
   current.name = doc["name"] | "";
   current.volume = doc["vol"] | DEFAULT_VOLUME;
   current.repeatS = doc["rep"] | DEFAULT_REPEAT_S;
+  current.remindS = doc["nrep"] | DEFAULT_REMIND_S;
+  current.snoozeS = doc["nack"] | DEFAULT_SNOOZE_S;
   current.nextNumber = doc["next"] | 1;
   for (JsonObject o : doc["cards"].as<JsonArray>()) {
     Card c;
@@ -42,9 +59,10 @@ void loadConfig() {
     c.num = o["num"] | 0;
     c.label = o["label"] | "";
     c.text = o["text"] | "";
-    c.sym = o["sym"] | "";
     c.kind = o["kind"] | "tts";
+    c.notify = (o["ntf"] | 0) == 1;
     c.audioLen = o["alen"] | 0;
+    c.audioMs = o["ms"] | c.audioLen / (SAMPLE_RATE * 2 / 1000);  // program 1.0 nie zapisywał długości
     parseCrcHex(o["acrc"] | "", c.audioCrc);
     parseCrcHex(o["img"] | "", c.imageCrc);
     list.push_back(c);
@@ -84,6 +102,8 @@ void fillConfig(JsonDocument& doc, bool forApp) {
   doc["name"] = current.name;
   doc["vol"] = current.volume;
   doc["rep"] = current.repeatS;
+  doc["nrep"] = current.remindS;
+  doc["nack"] = current.snoozeS;
   doc["next"] = current.nextNumber;
   if (forApp) {
     doc["free"] = freeBytes();
@@ -96,9 +116,10 @@ void fillConfig(JsonDocument& doc, bool forApp) {
     o["num"] = c.num;
     o["label"] = c.label;
     o["text"] = c.text;
-    o["sym"] = c.sym;
     o["kind"] = c.kind;
+    o["ntf"] = c.notify ? 1 : 0;
     o["alen"] = c.audioLen;
+    o["ms"] = c.audioMs;
     o["acrc"] = c.audioCrc ? crcHex(c.audioCrc) : String();
     o["img"] = c.imageCrc ? crcHex(c.imageCrc) : String();
   }
@@ -113,6 +134,7 @@ bool begin() {
   }
   if (!LittleFS.exists("/a")) LittleFS.mkdir("/a");
   if (!LittleFS.exists("/i")) LittleFS.mkdir("/i");
+  for (const char* dir : {"/", "/a", "/i"}) removeTemporaryFiles(dir);
   loadConfig();
   loadPhones();
   if (current.nextNumber < 1) current.nextNumber = 1;
@@ -215,6 +237,37 @@ bool writeFileAtomic(const String& path, const uint8_t* data, size_t size) {
   // Gdyby system plików nie nadpisywał przy zmianie nazwy.
   LittleFS.remove(path);
   return LittleFS.rename(tmp, path);
+}
+
+bool uploadOpen() {
+  uploadAbort();
+  uploadFile = LittleFS.open(UPLOAD_PATH, "w");
+  return static_cast<bool>(uploadFile);
+}
+
+bool uploadWrite(const uint8_t* data, size_t size) { return uploadFile && uploadFile.write(data, size) == size; }
+
+bool uploadCommit(const String& path, size_t expectedSize) {
+  if (!uploadFile) return false;
+  uploadFile.close();
+  uploadFile = File();
+  File check = LittleFS.open(UPLOAD_PATH, "r");
+  bool complete = check && check.size() == expectedSize;  // brak miejsca wychodzi dopiero przy zamykaniu
+  if (check) check.close();
+  if (complete) {
+    if (LittleFS.rename(UPLOAD_PATH, path)) return true;
+    LittleFS.remove(path);
+    if (LittleFS.rename(UPLOAD_PATH, path)) return true;
+  }
+  LittleFS.remove(UPLOAD_PATH);
+  return false;
+}
+
+void uploadAbort() {
+  if (!uploadFile) return;
+  uploadFile.close();
+  uploadFile = File();
+  LittleFS.remove(UPLOAD_PATH);
 }
 
 bool removeFile(const String& path) { return LittleFS.exists(path) ? LittleFS.remove(path) : true; }

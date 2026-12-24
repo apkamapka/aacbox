@@ -4,6 +4,7 @@
 #include <LittleFS.h>
 #include <math.h>
 
+#include "adpcm.h"
 #include "config.h"
 
 namespace audio {
@@ -22,11 +23,17 @@ QueueHandle_t queue = nullptr;
 volatile bool stopFlag = false;
 volatile bool active = false;  // wątek właśnie gra albo kończy (cisza przed wyłączeniem)
 volatile int32_t gainQ15 = 0;
+char lastPath[48] = {0};  // ostatnio zlecony plik (pusty = sygnał)
 int16_t lastOut = 0;  // ostatnia wysłana próbka (do łagodnego wyciszenia)
 
 constexpr size_t FRAMES = 256;
 int16_t inBuf[FRAMES];
 int16_t outBuf[FRAMES * 2];  // stereo: ta sama próbka w lewym i prawym kanale
+
+// Plik czytamy po 32 kB (4 s dźwięku), żeby zapis w tle nie zacinał odtwarzania.
+constexpr size_t FILE_CHUNK = 64 * adpcm::BLOCK_BYTES;
+uint8_t* fileBuf = nullptr;
+int16_t blockBuf[adpcm::BLOCK_SAMPLES];
 
 bool interrupted() { return stopFlag || uxQueueMessagesWaiting(queue) > 0; }
 
@@ -66,16 +73,40 @@ void fadeOutTail() {
   lastOut = 0;
 }
 
+// false = przerwane (inna karta, stop).
+bool writeSamples(const int16_t* samples, size_t count) {
+  for (size_t at = 0; at < count; at += FRAMES) {
+    if (interrupted()) return false;
+    writeFrames(samples + at, count - at < FRAMES ? count - at : FRAMES);
+  }
+  return true;
+}
+
 void streamFile(const char* path) {
   File f = LittleFS.open(path, "r");
-  if (!f) {
-    Serial.printf("[audio] brak pliku %s\n", path);
+  if (!f || !fileBuf) {
+    Serial.printf("[audio] nie mogę otworzyć %s\n", path);
     return;
   }
-  while (!interrupted()) {
-    size_t n = f.read(reinterpret_cast<uint8_t*>(inBuf), sizeof(inBuf));
+  alignas(4) uint8_t head[adpcm::HEADER_BYTES];
+  size_t got = f.read(head, sizeof(head));
+  uint32_t left = 0;  // próbki do zagrania
+  bool packed = adpcm::parseHeader(head, got, left);
+  bool playing = true;
+  if (!packed && got >= 2) playing = writeSamples(reinterpret_cast<int16_t*>(head), got / 2);
+  while (playing) {
+    size_t n = f.read(fileBuf, FILE_CHUNK);
     if (n < 2) break;
-    writeFrames(inBuf, n / 2);
+    if (!packed) {
+      playing = writeSamples(reinterpret_cast<int16_t*>(fileBuf), n / 2);
+      continue;
+    }
+    for (size_t at = 0; at < n && playing; at += adpcm::BLOCK_BYTES) {
+      size_t count = adpcm::decodeBlock(fileBuf + at, n - at < adpcm::BLOCK_BYTES ? n - at : adpcm::BLOCK_BYTES, blockBuf);
+      if (count > left) count = left;
+      left -= count;
+      playing = count > 0 && writeSamples(blockBuf, count);
+    }
   }
   f.close();
 }
@@ -132,6 +163,11 @@ void playToneNow(Tone tone) {
       playNotes(n, 1);
       break;
     }
+    case Tone::Coming: {
+      static const Note n[] = {{660, 120}, {0, 20}, {830, 120}, {0, 20}, {990, 260}};
+      playNotes(n, 5);
+      break;
+    }
   }
 }
 
@@ -174,6 +210,7 @@ void begin() {
   if (!i2s.begin(I2S_MODE_STD, SAMPLE_RATE, I2S_DATA_BIT_WIDTH_16BIT, I2S_SLOT_MODE_STEREO)) {
     Serial.println("[audio] nie udało się uruchomić I2S");
   }
+  fileBuf = static_cast<uint8_t*>(ps_malloc(FILE_CHUNK));
   queue = xQueueCreate(1, sizeof(Request));
   setVolume(DEFAULT_VOLUME);
   xTaskCreatePinnedToCore(task, "audio", 6144, nullptr, 5, nullptr, 1);
@@ -189,13 +226,30 @@ void playFile(const String& path) {
   Request req{};
   req.kind = Kind::File;
   strlcpy(req.path, path.c_str(), sizeof(req.path));
+  strlcpy(lastPath, req.path, sizeof(lastPath));
   enqueue(req);
+}
+
+uint32_t fileMs(const String& path) {
+  File f = LittleFS.open(path, "r");
+  if (!f) return 0;
+  size_t size = f.size();
+  uint8_t head[adpcm::HEADER_BYTES];
+  uint32_t samples = 0;
+  if (adpcm::parseHeader(head, f.read(head, sizeof(head)), samples)) {
+    if (adpcm::fileBytes(samples) != size) samples = 0;  // urwany albo zły plik
+  } else {
+    samples = size % 2 == 0 ? size / 2 : 0;
+  }
+  f.close();
+  return static_cast<uint64_t>(samples) * 1000 / SAMPLE_RATE;
 }
 
 void playTone(Tone tone) {
   Request req{};
   req.kind = Kind::Tone;
   req.tone = tone;
+  lastPath[0] = 0;
   enqueue(req);
 }
 
@@ -211,5 +265,7 @@ void stopAndWait(uint32_t timeoutMs) {
 }
 
 bool busy() { return active || (queue && uxQueueMessagesWaiting(queue) > 0); }
+
+bool isPlaying(const String& path) { return busy() && path == lastPath; }
 
 }  // namespace audio

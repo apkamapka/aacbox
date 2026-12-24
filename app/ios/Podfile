@@ -1,5 +1,5 @@
-# universal_ble wymaga iOS 13.1+, więc całość budujemy od iOS 14.
-platform :ios, '14.0'
+# Firebase wymaga iOS 15.
+platform :ios, '15.0'
 
 # CocoaPods analytics sends network stats synchronously affecting flutter build latency.
 ENV['COCOAPODS_DISABLE_STATS'] = 'true'

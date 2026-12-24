@@ -1,0 +1,6 @@
+# Serwer powiadomień aacbox. Jak go wgrać: README, punkt 5.
+project_id = "aacbox"
+
+[functions.aacbox]
+# Pudełko i telefony nie mają kont: funkcja sama sprawdza klucz pudełka.
+verify_jwt = false

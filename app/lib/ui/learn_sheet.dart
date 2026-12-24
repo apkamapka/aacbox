@@ -6,6 +6,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../box/box_controller.dart';
 import '../box/protocol.dart';
 import '../core/theme/app_colors.dart';
+import 'close_route.dart';
 import 'errors.dart';
 import 'l10n.dart';
 import 'widgets/app_sheet.dart';
@@ -62,7 +63,7 @@ class _LearnSheetState extends ConsumerState<_LearnSheet> with SingleTickerProvi
       final result = await ref.read(boxControllerProvider.notifier).learn(number: widget.number);
       if (!mounted || _closed) return;
       _closed = true;
-      Navigator.of(context).pop(result);
+      closeRoute(context, result);
     } catch (e) {
       if (!mounted || _closed) return;
       final code = errorCode(e);

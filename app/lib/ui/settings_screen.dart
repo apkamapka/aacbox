@@ -5,10 +5,14 @@ import '../audio/voice_controller.dart';
 import '../audio/voice_service.dart';
 import '../box/box_controller.dart';
 import '../box/protocol.dart';
+import '../cloud/notifications_controller.dart';
 import '../core/theme/app_colors.dart';
 import 'errors.dart';
 import 'l10n.dart';
+import 'notifications_screen.dart';
 import 'widgets/app_sheet.dart';
+import 'widgets/text_dialog.dart';
+import 'widgets/volume_slider.dart';
 
 /// Ustawienia pudełka (zapisywane w pudełku) i głosu (w tym telefonie).
 class SettingsScreen extends ConsumerStatefulWidget {
@@ -19,8 +23,6 @@ class SettingsScreen extends ConsumerStatefulWidget {
 }
 
 class _SettingsScreenState extends ConsumerState<SettingsScreen> {
-  double? _volume; // w trakcie przesuwania suwaka
-
   static const _repeatOptions = [0, 10, 15, 30, 60];
 
   Future<void> _run(Future<void> Function() action, {String? done}) async {
@@ -34,24 +36,14 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
 
   Future<void> _rename(String current) async {
     final l10n = context.l10n;
-    final controller = TextEditingController(text: current);
-    final name = await showDialog<String>(
-      context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: Text(l10n.boxName),
-        content: TextField(
-          controller: controller,
-          autofocus: true,
-          maxLength: BoxLimits.maxNameBytes,
-          decoration: InputDecoration(hintText: l10n.boxNameHint),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialogContext), child: Text(l10n.cancel)),
-          FilledButton(onPressed: () => Navigator.pop(dialogContext, controller.text.trim()), child: Text(l10n.save)),
-        ],
-      ),
+    final name = await askText(
+      context,
+      title: l10n.boxName,
+      hint: l10n.boxNameHint,
+      initial: current,
+      confirmLabel: l10n.save,
+      maxLength: BoxLimits.maxNameBytes,
     );
-    controller.dispose();
     if (name == null || !mounted) return;
     await _run(() => ref.read(boxControllerProvider.notifier).rename(name));
   }
@@ -67,7 +59,15 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
       icon: Icons.phonelink_erase_rounded,
     );
     if (!ok || !mounted) return;
-    await _run(() => ref.read(boxControllerProvider.notifier).forgetOtherPhones(), done: l10n.forgetPhonesDone);
+    await _run(() async {
+      await ref.read(boxControllerProvider.notifier).forgetOtherPhones();
+      if (!mounted) return;
+      // Pudełko dostało nowy klucz powiadomień: ten telefon musi go odebrać.
+      final notifications = ref.read(notificationsProvider.notifier);
+      if (notifications.forDevice(ref.read(boxControllerProvider).deviceId) != null) {
+        await notifications.enable(context.languageCode);
+      }
+    }, done: l10n.forgetPhonesDone);
   }
 
   Future<void> _chooseAnotherBox() async {
@@ -132,6 +132,8 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
     final box = ref.watch(boxControllerProvider);
     final config = box.config;
     final ready = box.isReady;
+    ref.watch(notificationsProvider);
+    final linked = ref.read(notificationsProvider.notifier).forDevice(box.deviceId) != null;
     final voice = ref.watch(voiceSettingsProvider);
     final appLanguage = context.languageCode;
     final speechLanguage = voice.language ?? appLanguage;
@@ -159,26 +161,22 @@ class _SettingsScreenState extends ConsumerState<SettingsScreen> {
                       enabled: ready,
                       onTap: () => _rename(config.name),
                     ),
-                    ListTile(
-                      leading: const Icon(Icons.volume_up_rounded),
-                      title: Text(l10n.volume),
-                      subtitle: Slider(
-                        value: (_volume ?? config.volume.toDouble()).clamp(0, 100).toDouble(),
-                        max: 100,
-                        divisions: 20,
-                        label: '${(_volume ?? config.volume.toDouble()).round()}%',
-                        onChanged: ready ? (v) => setState(() => _volume = v) : null,
-                        onChangeEnd: ready
-                            ? (v) async {
-                                await _run(() async {
-                                  final notifier = ref.read(boxControllerProvider.notifier);
-                                  await notifier.setVolume(v.round());
-                                  await notifier.playTestSound();
-                                });
-                                if (mounted) setState(() => _volume = null);
-                              }
-                            : null,
+                    if (box.isCurrent)
+                      ListTile(
+                        leading: Icon(
+                          Icons.notifications_active_rounded,
+                          color: linked ? AppColors.leaf : null,
+                        ),
+                        title: Text(l10n.notifications),
+                        subtitle: Text(linked ? l10n.notificationsOn : l10n.notificationsHint),
+                        trailing: const Icon(Icons.chevron_right_rounded),
+                        onTap: () => Navigator.of(context).push(
+                          MaterialPageRoute<void>(builder: (_) => const NotificationsScreen()),
+                        ),
                       ),
+                    const Padding(
+                      padding: EdgeInsets.fromLTRB(16, 4, 16, 8),
+                      child: VolumeSlider(framed: false),
                     ),
                     Padding(
                       padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
